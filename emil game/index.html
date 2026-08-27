@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>EmilBlackFunTime | Emil's dating game</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Outfit:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <main class="app-shell">
+      <nav class="topbar">
+        <a class="wordmark" href="#">Emil<span>BlackFunTime</span></a>
+        <div class="status"><span class="live-dot"></span> Friday, 8:42 PM <span class="slash">/</span> Brooklyn</div>
+        <button class="icon-button" id="soundToggle" aria-label="Toggle sound">♫</button>
+      </nav>
+
+      <section class="onboarding" id="onboarding" aria-live="polite">
+        <div class="onboarding-mark">✦</div>
+        <p class="eyebrow">Before the night begins</p>
+        <h1>Welcome to<br /><em>EmilBlackFunTime.</em></h1>
+        <p class="onboarding-copy" id="onboardingCopy">You are Emil. Each new night brings a new conversation and a new chance to connect.</p>
+        <div class="tutorial-step"><span id="tutorialNumber">01</span><span class="tutorial-line"></span><span id="tutorialTitle">YOU ARE EMIL</span></div>
+        <div class="tutorial-dots" id="tutorialDots"><span class="active"></span><span></span><span></span><span></span></div>
+        <button class="start-button" id="tutorialButton">Next <span>→</span></button>
+        <p class="rules-note">A respectful conversation is always the best move.</p>
+      </section>
+
+      <section class="game-layout" id="game" hidden>
+        <aside class="intro-column">
+          <p class="eyebrow">A tiny dating story</p>
+          <div class="player-badge"><span class="badge-dot"></span> YOU ARE EMIL</div>
+          <h1>Meet someone<br /><em>worth staying for.</em></h1>
+          <p class="intro-copy">Emil has one night, three good conversations, and absolutely no interest in pretending to be cooler than he is.</p>
+          <div class="player-note"><span class="avatar-mini">E</span><span><strong>Emil's turn</strong><small>Curious · soft-hearted · punctual</small></span><span class="turn-arrow">→</span></div>
+          <div class="progress-wrap"><div class="progress-label"><span>NIGHT PROGRESS</span><span id="progressText">NIGHT 01 / 04</span></div><div class="progress-track"><div class="progress-bar" id="progressBar"></div></div><div class="chemistry-label"><span>CHEMISTRY TO PERFECT</span><strong id="chemistryValue">50%</strong></div><div class="chemistry-track"><div class="chemistry-bar" id="chemistryBar"></div></div><div class="stage-rail" id="stageRail"><span class="active">1 NIGHT</span><i></i><span>2 NIGHT</span><i></i><span>3 NIGHT</span><i></i><span>4 MATCH</span></div></div>
+        </aside>
+
+        <section class="scene-column" aria-live="polite">
+          <div class="scene-header"><span class="scene-number" id="sceneNumber">01</span><span class="scene-kicker" id="sceneKicker">THE OPENING LINE</span><span class="line"></span><span class="scene-time" id="sceneTime">8:42 PM</span><span class="turn-tag" id="stageLabel">NIGHT 1</span></div>
+          <article class="date-card">
+            <div class="portrait portrait-amara" id="portrait"><div class="face-art"><span class="hair"></span><span class="face"></span><span class="eye eye-left"></span><span class="eye eye-right"></span><span class="smile"></span><span class="earring"></span><span class="kiss-face kiss-one" aria-hidden="true">😘</span><span class="kiss-face kiss-two" aria-hidden="true">😘</span><span class="kiss-face kiss-three" aria-hidden="true">😘</span></div><div class="portrait-glow"></div><div class="portrait-spark">✦</div><div class="portrait-caption">AMARA<br /><span>the urban gardener</span></div></div>
+            <div class="card-content"><div class="match-row"><span class="match-pill" id="energyLabel">✦ GOOD ENERGY</span><span class="match-score" id="matchScore">QUESTION 1 / 5</span></div><h2 id="personName">Amara, 28</h2><p class="location" id="personLocation">Flatbush · she / her</p><span class="personality-tag" id="personalityTag">PATIENT · IDEALISTIC</span><div class="reaction-bubble" id="reactionBubble">Amara is listening...</div><p class="prompt" id="prompt">Amara is arranging tiny seedlings on the café windowsill. She looks over. “What are you making room for in your life?”</p><p class="ending-message" id="endingMessage" hidden>Good job Emil, now that you have had practice, go have fun with the gobbler</p><div class="choices" id="choices"></div><div class="card-footer"><span id="chapterLabel">Night one · question one of five</span><span class="heart">♡</span></div></div>
+          </article>
+          <p class="respect-note">Every person here is a person, not a prize. Choose with curiosity.</p><div class="reaction-toast" id="reactionToast" role="status"></div>
+        </section>
+      </section>
+      <footer class="footer"><span>EMILBLACKFUNTIME <b>•</b> 2026</span><span>made for sincere people</span></footer>
+    </main>
+    <script src="game.js"></script>
+  </body>
+</html>
