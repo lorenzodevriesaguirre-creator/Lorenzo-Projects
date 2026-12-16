@@ -1,0 +1,57 @@
+name: Back up Lorenzo Stack
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '13,43 * * * *'
+    - cron: '17 4 * * *'
+  push:
+    branches: [main]
+    paths:
+      - 'supplement-stack/**'
+      - '.github/workflows/stack-backup.yml'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: lorenzo-stack-backup
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          fetch-depth: 0
+      - name: Fetch the live app and verify its asset list
+        id: snapshot
+        env:
+          CHECK: ${{ github.event.schedule }}
+        run: |
+          if [[ "$CHECK" == "13,43 * * * *" ]]; then
+            python3 supplement-stack/tools/snapshot.py --if-changed
+          else
+            python3 supplement-stack/tools/snapshot.py
+          fi
+      - name: Save changed files in the live archive
+        if: steps.snapshot.outputs.unchanged != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A -- supplement-stack/dist
+          tree=$(git write-tree)
+          parent=HEAD
+          if git show-ref --verify --quiet refs/remotes/origin/netlify-live; then
+            parent=origin/netlify-live
+            if git diff --quiet "$parent" "$tree" -- supplement-stack; then
+              echo "The published app already matches the backup."
+              exit 0
+            fi
+          fi
+          commit=$(git commit-tree "$tree" -p "$parent" -m "Save live Lorenzo Stack from Netlify with source from $(git rev-parse --short HEAD)")
+          git push origin "$commit:refs/heads/netlify-live"

@@ -1,0 +1,9 @@
+node_modules/
+.netlify/
+.env*
+.DS_Store
+*.pem
+*.key
+*.zip
+*backup*.json
+lorenzo-*.json

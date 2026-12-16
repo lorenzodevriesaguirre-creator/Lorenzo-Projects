@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en" data-theme="dark">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#081322" />
+    <meta name="apple-mobile-web-app-title" content="Lorenzo Stack" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <link rel="manifest" href="manifest.webmanifest" />
+    <link rel="apple-touch-icon" href="icon-192.png?v=7a" />
+    <link rel="icon" href="icon-192.png?v=7a" />
+    <title>Lorenzo Supplement Stack</title>
+    <link rel="stylesheet" href="style.css?v=7a" />
+    <link rel="stylesheet" href="nutrition.css?v=7a" />
+    <script type="module" src="app.js?v=7a"></script>
+  </head>
+  <body>
+    <div id="launch"><img src="icon-192.png?v=7a" width="88" alt="" />Lorenzo Stack</div>
+    <div id="viewport">
+      <main id="app">
+        <header id="mast"></header>
+        <section id="home"></section>
+        <section id="timeline" hidden></section>
+        <section id="nutrition" hidden></section>
+        <section id="carry" hidden></section>
+        <section id="analytics" hidden>
+          <div id="analysis-tabs" class="segment"></div>
+          <div id="kinetics"></div>
+          <div id="hydration" hidden></div>
+          <div id="history" hidden></div>
+        </section>
+        <section id="settings" hidden></section>
+      </main>
+    </div>
+    <nav id="nav" aria-label="Main"></nav>
+    <dialog id="sheet"></dialog>
+    <div id="toast" role="status" aria-live="polite"></div>
+  </body>
+</html>
