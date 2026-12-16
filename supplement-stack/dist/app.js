@@ -1,9 +1,9 @@
-import { logRecipe } from './meals.js?v=7a';
-import { nutritionView } from './nutrition.js?v=7a';
-import { localDay, nightEnd, loggedMinute } from './adaptive.js?v=7a';
-import { routineEditor, saveRoutine, moveForm, volume } from './routine-ui.js?v=7a';
-import { notificationSettings, setupPhone } from './notifications.js?v=7a';
-import { reminderPlan } from './reminder-plan.js?v=7a';
+import { logRecipe } from './meals.js?v=7b';
+import { nutritionView } from './nutrition.js?v=7b';
+import { localDay, nightEnd, loggedMinute } from './adaptive.js?v=7b';
+import { routineEditor, saveRoutine, moveForm, volume } from './routine-ui.js?v=7b';
+import { notificationSettings, setupPhone } from './notifications.js?v=7b';
+import { reminderPlan } from './reminder-plan.js?v=7b';
 import {
   clock,
   dayKey,
@@ -20,9 +20,9 @@ import {
   time,
   total,
   sources,
-} from './data.js?v=7a';
-import { carryMarkup, renderCarry, setupCarry } from './carry.js?v=7a';
-import { graphMarkup, setupGraphs } from './graphs.js?v=7a';
+} from './data.js?v=7b';
+import { carryMarkup, renderCarry, setupCarry } from './carry.js?v=7b';
+import { graphMarkup, setupGraphs } from './graphs.js?v=7b';
 import {
   activities,
   foodTotal,
@@ -30,8 +30,8 @@ import {
   displayMl as ml,
   periodTime,
   hydrationPrefs,
-} from './hydration-plan.js?v=7a';
-import { chartReadout, drawHydration } from './hydration-chart.js?v=7a';
+} from './hydration-plan.js?v=7b';
+import { chartReadout, drawHydration } from './hydration-chart.js?v=7b';
 import {
   preferences,
   referencesMarkup,
@@ -39,9 +39,9 @@ import {
   parseTime,
   sleepLabels,
   readingHistory,
-} from './hydration-ui.js?v=7a';
-import { safety, review } from './information.js?v=7a';
-import { icon, logo, creatineModel } from './visual.js?v=7a';
+} from './hydration-ui.js?v=7b';
+import { safety, review } from './information.js?v=7b';
+import { icon, logo, creatineModel } from './visual.js?v=7b';
 import {
   KEY,
   read,
@@ -58,7 +58,7 @@ import {
   waterPlan,
   caffeineAt,
   schedule,
-} from './store.js?v=7a';
+} from './store.js?v=7b';
 
 const $ = (id) => document.getElementById(id);
 const all = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -1627,7 +1627,7 @@ if ('serviceWorker' in navigator) {
     history.replaceState(null, '', '/');
   }
   navigator.serviceWorker
-    .register('./sw.js?v=7a', { updateViaCache: 'none' })
+    .register('./sw.js?v=7b', { updateViaCache: 'none' })
     .then(() => {
       navigator.serviceWorker.ready.then(() => ($('offline').textContent = 'Offline access ready'));
     })

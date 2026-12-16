@@ -1,6 +1,6 @@
-import { applyDay } from './adaptive.js?v=7a';
-import { recommended } from './data.js?v=7a';
-import { cleanDate, units, waterPlan } from './store.js?v=7a';
+import { applyDay } from './adaptive.js?v=7b';
+import { recommended } from './data.js?v=7b';
+import { cleanDate, units, waterPlan } from './store.js?v=7b';
 
 export function pendingTimes(day, water, choices) {
   const volumes = new Map();

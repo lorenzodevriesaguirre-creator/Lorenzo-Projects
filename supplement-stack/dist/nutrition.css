@@ -750,11 +750,13 @@ body[data-page='nutrition'] #mast {
   justify-content: flex-start;
 }
 #nutrition .meal-evidence a {
+  overflow-wrap: anywhere;
   font-size: 13px;
   min-height: 34px;
   padding: 0;
 }
 #nutrition .nassumption {
+  margin: 4px 0 10px;
   font-size: 14px;
   line-height: 1.4;
 }
@@ -830,6 +832,7 @@ body[data-page='nutrition'] #mast {
   margin-bottom: 6px;
 }
 #nutrition .eaten {
+  margin-top: 14px;
   display: grid;
   grid-template-columns: 116px 1fr;
   align-items: center;

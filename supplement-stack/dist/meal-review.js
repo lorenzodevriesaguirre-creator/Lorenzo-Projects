@@ -1,6 +1,7 @@
-import { food, nutritionSum, round } from './meals.js?v=7a';
-import { pantry } from './pantry.js?v=7a';
-import { references } from './food-guide.js?v=7a';
+import { food, nutritionSum, round } from './meals.js?v=7b';
+import { pantry } from './pantry.js?v=7b';
+import { references } from './food-guide.js?v=7b';
+import { survey } from './survey.js';
 import { japaneseFoods } from './japan.js';
 
 const modelPath = '/.netlify/functions/meal';
@@ -36,14 +37,38 @@ export function cleanLink(value) {
   }
 }
 
-async function ingredient(part) {
+async function ingredient(part, previous) {
   const { name, grams, reference, values, low, high, portion, url } = part;
   const code = Object.hasOwn(references, reference) ? references[reference] : null;
   let item;
+  if (part.previousIndex != null) {
+    const original = previous?.items[part.previousIndex];
+    if (!original) throw Error('Try describing the whole meal again.');
+    const ratio = grams / original.grams;
+    return {
+      ...original,
+      grams,
+      low,
+      high,
+      note: portion,
+      ...(original.servings ? { servings: round(original.servings * ratio) } : {}),
+      ...(original.ml != null ? { ml: round(original.ml * ratio) } : {}),
+    };
+  }
   if (code) {
     if (japaneseFoods[code]) item = japaneseItem(code, grams);
-    else {
-      const row = pantry[code] ?? (await import('./foods.js?v=7a')).default[code];
+    else if (survey[code]) {
+      const record = survey[code];
+      item = {
+        code,
+        name,
+        grams,
+        values: { ...record.values },
+        source: 'USDA FoodData Central · FNDDS · ' + record.name,
+        url: 'https://fdc.nal.usda.gov/food-details/' + code.slice(3) + '/nutrients',
+      };
+    } else {
+      const row = pantry[code] ?? (await import('./foods.js?v=7b')).default[code];
       item = food(code, grams, name, row);
     }
     if (['01211', '01077'].includes(code)) {
@@ -73,8 +98,8 @@ async function ingredient(part) {
     ...(part.servings ? { servings: part.servings } : {}),
   };
 }
-export async function reviewedMeal(result) {
-  const items = await Promise.all(result.items.map(ingredient));
+export async function reviewedMeal(result, previous) {
+  const items = await Promise.all(result.items.map((part) => ingredient(part, previous)));
   const { title, assumption, question, searched, links, webUnavailable } = result;
   return {
     name: title || 'Meal',
@@ -86,7 +111,9 @@ export async function reviewedMeal(result) {
       webUnavailable,
       links: [
         ...new Set([
-          ...items.map((x) => x.url).filter((url) => url && !url.includes('mext.go.jp')),
+          ...items
+            .map((x) => x.url)
+            .filter((url) => url && !url.includes('mext.go.jp') && !url.includes('fdc.nal.usda.gov')),
           ...links,
         ]),
       ].slice(0, 5),
@@ -134,12 +161,17 @@ export async function requestMeal({ description, photo, forceSearch, correction,
   const previous = recipe
     ? JSON.stringify({
         name: recipe.name,
-        portions: recipe.items.map((x) => [
-          x.name,
-          x.grams + ' g',
-          x.values.kcal != null ? Math.round((x.values.kcal * x.grams) / 100) + ' kcal' : 'unknown kcal',
-          x.servings ? x.servings + ' servings' : '',
-        ]),
+        portions: recipe.items
+          .slice(0, 12)
+          .map((x, i) => [
+            'existing' + i,
+            x.name.slice(0, 60),
+            x.grams + ' g',
+            x.values.kcal != null
+              ? Math.round((x.values.kcal * x.grams) / 100) + ' kcal'
+              : 'unknown kcal',
+            x.servings ? x.servings + ' servings' : '',
+          ]),
       }).slice(0, 1500)
     : '';
   const payload = {
@@ -173,5 +205,5 @@ export async function requestMeal({ description, photo, forceSearch, correction,
   try {
     localStorage.setItem(accessFlag, 'yes');
   } catch {}
-  return reviewedMeal(data);
+  return reviewedMeal(data, recipe);
 }

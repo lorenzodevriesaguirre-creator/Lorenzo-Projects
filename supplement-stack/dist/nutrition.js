@@ -1,5 +1,5 @@
-import { time, sources, supplements } from './data.js?v=7a';
-import { doses } from './store.js?v=7a';
+import { time, sources, supplements } from './data.js?v=7b';
+import { doses } from './store.js?v=7b';
 import {
   slots,
   mealTitle,
@@ -11,7 +11,7 @@ import {
   setTiming,
   number as n,
   escapeText as esc,
-} from './meals.js?v=7a';
+} from './meals.js?v=7b';
 import {
   coverage,
   supplementValues,
@@ -21,7 +21,7 @@ import {
   vitamins,
   minerals,
   fatty,
-} from './references.js?v=7a';
+} from './references.js?v=7b';
 import {
   describe,
   search,
@@ -32,12 +32,12 @@ import {
   product,
   readLabel,
   parseLabel,
-} from './recognition.js?v=7a';
+} from './recognition.js?v=7b';
 
-import { icon } from './visual.js?v=7a';
-import { requestMeal, connected, kcalRange, cleanLink } from './meal-review.js?v=7a';
-import { shift } from './store.js?v=7a';
-import { dayKey } from './data.js?v=7a';
+import { icon } from './visual.js?v=7b';
+import { requestMeal, connected, kcalRange, cleanLink } from './meal-review.js?v=7b';
+import { shift } from './store.js?v=7b';
+import { dayKey } from './data.js?v=7b';
 const tabs = { meals: 'Diary', analysis: 'Insights', coverage: 'Nutrients', library: 'Saved' };
 const macros = ['protein', 'carbs', 'fat'];
 const paints = ['var(--aqua)', 'var(--accent)', 'var(--warning)'];
@@ -539,7 +539,7 @@ export function nutritionView(root, api) {
   function sourcesFor(review) {
     if (!review) return '';
     const links = (review.links || []).map(cleanLink).filter(Boolean);
-    const hasMenu = draft.items.some((x) => x.source.startsWith('Menu nutrition'));
+    const hasMenu = draft.items.some((x) => x.source?.startsWith('Menu nutrition'));
     const note = hasMenu
       ? 'Menu nutrition'
       : review.webUnavailable
@@ -547,10 +547,9 @@ export function nutritionView(root, api) {
         : review.searched
           ? 'Menu search · recipe estimate'
           : '';
-    const sites = new Set();
-    const display = links.filter((url) => !sites.has(url.host) && sites.add(url.host)).slice(0, 3);
+    const display = links.slice(0, 1);
     return `<div class="meal-evidence">${note ? `<small>${note}</small>` : ''}
-      ${display.map((url) => link(esc(url.href), esc(url.hostname.replace(/^www\./, '')) + ' ↗')).join('')}</div>`;
+      ${display.map((url) => link(esc(url.href), esc(url.hostname.replace(/^www\./, '')))).join('')}</div>`;
   }
   function editor() {
     const old = meal(id);
@@ -563,6 +562,15 @@ export function nutritionView(root, api) {
       <label><span class="sr-only">Meal name</span><textarea maxlength="90" rows="1" id="nt-name" placeholder="Name your meal">${esc(draft.name)}</textarea></label>
       ${draft.image ? btn('clearImage', icon('close', 16) + '<span class="sr-only">Remove thumbnail</span>') : ''}</div>
       ${draft.items.length ? `<div id="nt-total">${totals()}</div>` : ''}
+      ${
+        draft.items.length
+          ? `
+        ${review?.question ? btn('revise', esc(review.question) + ' ›', '', 'question') : ''}
+        <div class="eaten">${input('actual', 'Eaten at', clock(actual ?? ctx().now), 'time')}
+          ${btn('confirm', title, '', 'primary')}</div>
+        <div class="review-actions">${btn('revise', icon('edit', 16) + ' Correct estimate') + btn('newMeal', 'Replace meal')}</div>`
+          : btn('newMeal', 'Choose food', '', 'primary')
+      }
       ${sourcesFor(review)}
       ${review?.assumption ? `<p class="nassumption">${esc(review.assumption)}</p>` : ''}
       <div class="review-heading"><h2>Portions</h2>${btn('more', icon('add', 17) + ' Add')}</div>
@@ -575,7 +583,7 @@ export function nutritionView(root, api) {
             return `<div class="portion">
           <div class="portion-line">
             <button type="button" data-do="detail" data-arg="${i}" class="portion-name" aria-expanded="false"><span>${esc(item.name)} ${icon('down', 14)}</span>
-            <small id="nt-part${i}">${energy([item])}${item.note ? ' · ' + esc(item.note) : ''}</small></button>
+            <small id="nt-part${i}">${energy([item])}${item.note && item.note !== item.grams + ' g' ? ' · ' + esc(item.note) : ''}</small></button>
             <label><input aria-label="${esc(item.name)} in ${unit}" type="number" inputmode="decimal" data-qty="${i}" step="any" min=".01" max="20000" value="${roundPortion(item.servings ?? item.ml ?? item.grams)}">${unit}</label>
           </div>
           <div id="nt-info${i}" class="portion-info" hidden>
@@ -587,15 +595,6 @@ export function nutritionView(root, api) {
           })
           .join('') || '<p>Add a food to log this meal.</p>'
       }</div>
-      ${
-        draft.items.length
-          ? `
-        <div class="review-actions">${btn('revise', icon('edit', 16) + ' Correct estimate') + btn('newMeal', 'Replace meal')}</div>
-        ${review?.question ? btn('revise', esc(review.question) + ' ›', '', 'question') : ''}
-        <div class="eaten">${input('actual', 'Eaten at', clock(actual ?? ctx().now), 'time')}
-          ${btn('confirm', title, '', 'primary')}</div>`
-          : btn('newMeal', 'Choose food', '', 'primary')
-      }
       <div class="nbox nlist other-actions">
       ${draft.items.length ? btn('save', icon('add', 16) + ' Save to favourites') : ''}
       ${prevEditor?.items.length ? btn('restore', 'Undo last analysis') : ''}

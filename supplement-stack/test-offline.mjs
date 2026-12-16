@@ -51,4 +51,5 @@ async function check(path) {
 const main = html.match(/src="(app\.js\?v=[^"]+)"/)[1];
 await check(main);
 assert.ok(modules.has('./nutrition.js?' + main.split('?')[1]));
+assert.ok(modules.has('./survey.js'));
 console.log('Offline fetch verified for app shell and all imported app modules.');

@@ -59,6 +59,36 @@ assert.equal(nutritionSum(verified.items, 'b12').value, null);
 assert.equal(Math.round(nutritionSum(verified.items, 'kcal').value), 525);
 verified.items[0].grams /= 2;
 assert.equal(nutritionSum(verified.items, 'kcal').value, 262.5);
+const jpMenu = menuFor({ description: 'Big Mac from McDonald’s in Tokyo' });
+const japanBurger = interpret(output([item('Big Mac', 220, { servings: 1 })]), true, jpMenu).items[0];
+assert.equal(japanBurger.values.kcal, 525);
+assert.equal(japanBurger.url, url);
+assert.equal(menuFor({ description: "McDonald's London UK" }), null);
+const fries = await reviewedMeal(
+  interpret(output([item('Sweet potato fries, fast food / restaurant', 150)]), true),
+);
+assert.equal(nutritionSum(fries.items, 'kcal').value, 457.5);
+const modified = await reviewedMeal(
+  interpret(output([item('existing0', 150), item('existing1', 50)]), true),
+  result,
+);
+assert.equal(nutritionSum(modified.items, 'kcal').value, 373.5);
+assert.equal(nutritionSum(result.items, 'kcal').value, 451.5);
+const recipe = interpret(output([item('recipePer100g', 130, { kcal: 200, protein: 12 })]), true);
+assert.equal(recipe.items[0].values.kcal, 260);
+assert.equal(recipe.items[0].values.protein, 15.6);
+let repairs = 0;
+const repaired = await estimate({ description: 'Check serving size' }, true, {
+  responses: {
+    async create(req) {
+      if (!repairs++) return { ...output([], url), output_text: '' };
+      assert.equal(req.tools, undefined);
+      return output([entry]);
+    },
+  },
+});
+assert.equal(repaired.meal.items[0].url, url);
+assert.equal(repairs, 2);
 let calls = 0;
 await estimate(
   { description: 'meal', forceSearch: true, image: 'photo', previous: 'prior', correction: 'half' },

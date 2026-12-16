@@ -1,5 +1,5 @@
-import { time, quantity } from './data.js?v=7a';
-import { displayMl, foodTotal, intakeSnapshot, periodTime, waterTotal } from './hydration-plan.js?v=7a';
+import { time, quantity } from './data.js?v=7b';
+import { displayMl, foodTotal, intakeSnapshot, periodTime, waterTotal } from './hydration-plan.js?v=7b';
 
 const labels = {
   water: 'Plain water',

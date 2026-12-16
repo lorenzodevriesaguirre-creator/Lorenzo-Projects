@@ -54,7 +54,7 @@ async function changeUsage(store, fn) {
 async function reserve(store, id) {
   return changeUsage(store, (list) => {
     const used = list.reduce((sum, x) => sum + x.cost, 0);
-    if (used >= 120 || list.filter((x) => Date.now() - x.at < day).length >= 10) return;
+    if (used >= 120 || list.filter((x) => !x.failed && Date.now() - x.at < day).length >= 12) return;
     const web = used < 114;
     list.push({ id, cost: web ? 6 : 3, at: Date.now() });
     return { web };
@@ -68,11 +68,12 @@ async function settle(store, id, result) {
           (4.5 * (result.usage?.output_tokens ?? 1000)) / 1e6) +
       (result.meal.searched ? 2 : 0) +
       0.06
-    : 0.1;
+    : null;
   await changeUsage(store, (list) => {
     const slot = list.find((x) => x.id === id);
     if (!slot) return;
-    slot.cost = Math.ceil(cost * 100) / 100;
+    if (cost != null) slot.cost = Math.ceil(cost * 100) / 100;
+    slot.failed = !result;
     return true;
   });
 }

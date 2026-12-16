@@ -1,4 +1,4 @@
-import { supplements, time } from './data.js?v=7a';
+import { supplements, time } from './data.js?v=7b';
 
 const compartments = [
   { id: 'caffeine', level: 'Top', code: 'C · 100', length: 19.4, width: 6.5 },
