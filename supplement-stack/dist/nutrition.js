@@ -1,5 +1,5 @@
-import { time, sources, supplements } from './data.js?v=7d';
-import { doses } from './store.js?v=7d';
+import { time, sources, supplements } from './data.js?v=7e';
+import { doses } from './store.js?v=7e';
 import {
   slots,
   mealTitle,
@@ -11,7 +11,7 @@ import {
   setTiming,
   number as n,
   escapeText as esc,
-} from './meals.js?v=7d';
+} from './meals.js?v=7e';
 import {
   coverage,
   supplementValues,
@@ -21,7 +21,7 @@ import {
   vitamins,
   minerals,
   fatty,
-} from './references.js?v=7d';
+} from './references.js?v=7e';
 import {
   describe,
   search,
@@ -32,12 +32,12 @@ import {
   product,
   readLabel,
   parseLabel,
-} from './recognition.js?v=7d';
+} from './recognition.js?v=7e';
 
-import { icon } from './visual.js?v=7d';
-import { requestMeal, connected, planningEstimate, kcalRange, cleanLink } from './meal-review.js?v=7d';
-import { shift } from './store.js?v=7d';
-import { dayKey } from './data.js?v=7d';
+import { icon } from './visual.js?v=7e';
+import { requestMeal, connected, planningEstimate, kcalRange, cleanLink } from './meal-review.js?v=7e';
+import { shift } from './store.js?v=7e';
+import { dayKey } from './data.js?v=7e';
 const tabs = { meals: 'Diary', analysis: 'Insights', coverage: 'Nutrients', library: 'Saved' };
 const macros = ['protein', 'carbs', 'fat'];
 const paints = ['var(--aqua)', 'var(--accent)', 'var(--warning)'];
@@ -66,9 +66,10 @@ const amount = (items, k) => {
 };
 function energy(items) {
   const estimate = planningEstimate(items, 'kcal');
+  const { value, partial } = nutritionSum(items, 'kcal');
   return estimate
     ? `≈${Math.round(estimate.upper)} kcal${estimate.partial ? '*' : ''}`
-    : `${amount(items, 'kcal')} kcal`;
+    : `${value == null ? '—' : Math.round(value)} kcal${partial && value != null ? '*' : ''}`;
 }
 const summary = (items) =>
   `${energy(items)} · ${macros.map((k, i) => 'PCF'[i] + ' ' + amount(items, k)).join('  ')} g`;
@@ -136,18 +137,18 @@ function nutrientRow(r, mode, only, items) {
       : null;
   return `<details class="nmetric"><summary><span class="nline"><b>${label}</b><small class="${r.review ? 'nwarn' : ''}">${r.review ? 'Review · ' : ''}${upper} ›</small></span>
     ${line(food, before, 'var(--aqua)', 'Food')}
-    ${only ? '' : line(total, percent, 'var(--accent)', 'Combined')}
+    ${only || total === food ? '' : line(total, percent, 'var(--accent)', 'Combined')}
     <small>${target ? `${mode === 'dv' ? 'DV' : r.kind} ${display(target)}` : 'Quantity only'}${r.partial ? ' · Partial' : r.amount == null ? ' · No data' : ''}</small>
     </summary>
     ${contributors.length ? '<h3>Top food sources</h3>' +
       contributors.map(item => row(esc(item.name), display(item.value))).join('') : ''}
-    ${!only ? row('Supplement contribution', display(sup)) : ''}
-    ${personal ? row(r.kind, display(personal)) : ''}${r.dv ? row('FDA DV', display(r.dv)) : ''}
+    ${!only && sup !== 0 ? row('Supplement contribution', display(sup)) : ''}
+    ${personal && mode === 'dv' ? row(r.kind, display(personal)) : ''}${r.dv && mode !== 'dv' ? row('FDA DV', display(r.dv)) : ''}
     ${gap != null ? row('Gap in logged intake', display(gap)) : ''}
     ${id === 'd' && r.amount != null ? row('Vitamin D', n(r.amount * 40) + ' IU') : ''}
     ${ul ? `<p>${upper} · ${r.scope}</p>` : ''}
     ${id === 'b6' ? '<p>US UL at 18 is 80 mg. EFSA uses 12 mg for adults. Check total B6 across products.</p>' : ''}
-    ${percent > 180 && scaled ? fold('Full scale', bars((before * 100) / percent, 'var(--aqua)', 10000 / percent) + bars(100, 'var(--accent)', 10000 / percent)) : ''}
+    ${percent > 180 && scaled ? fold('Full scale', bars((before * 100) / percent, 'var(--aqua)', 10000 / percent) + (only || total === food ? '' : bars(100, 'var(--accent)', 10000 / percent))) : ''}
     <p>${guides[id] || (fatty.includes(id) ? 'Fat composition varies with cooking oils and the type of food.' : 'Use the recorded amount alongside your overall diet.')}</p>
     ${r.review ? '<p class="nwarn">The recorded amount reaches the upper limit. Review the source and serving size with a clinician.</p>' : ''}
     </details>`;
@@ -379,7 +380,7 @@ export function nutritionView(root, api) {
       let detail = '';
       if (logged) detail = type === label ? '' : type;
       else if (m.skipped) detail = 'Skipped';
-      else if (!recipe) detail = 'Add food';
+      else if (!recipe) detail = '';
       else
         detail =
           recipe.name === type
@@ -398,12 +399,14 @@ export function nutritionView(root, api) {
             ? 'Edit'
             : recipe
               ? 'Log'
-              : icon('add', 18);
+              : 'Add food';
       const content = `${thumbnail(recipe)}<span><b>${esc(label)}</b><small>${time(m.at)}${detail ? ' · ' + esc(detail) : ''}</small></span>`;
       if (history && !recipe)
         return `<div class="nmeal"><span>${content}</span><small>Water only</small></div>`;
-      return `<div class="nmeal">${btn(action, content, m.id, 'nopen')}
-        ${btn(!logged && !m.skipped && recipe ? 'quick' : action, control, m.id, logged && !history ? 'log-amount' : 'nquick')}</div>`;
+      if (!logged && !m.skipped && recipe)
+        return `<div class="nmeal">${btn(action, content, m.id, 'nopen')}${btn('quick', control, m.id, 'nquick')}</div>`;
+      const suffix = `<span class="entry-action">${control}</span>`;
+      return `<div class="nmeal">${btn(action, content + suffix, m.id, 'nopen')}</div>`;
     };
     const dateText = focus.toLocaleDateString('en-GB', {
       weekday: 'short',
@@ -411,12 +414,12 @@ export function nutritionView(root, api) {
       month: 'short',
     });
     return `<div class="day-nav">${btn('past', icon('back', 17) + '<span class="sr-only">Previous day</span>')}
-       ${btn('today', history ? dateText : 'Today, ' + dateText)}
+       <strong>${history ? dateText : 'Today, ' + dateText}</strong>
        ${history ? btn('next', icon('next', 17) + '<span class="sr-only">Next day</span>') : '<span></span>'}</div>
       ${dayOverview(items, meals.length ? meals.length + (meals.length === 1 ? ' entry' : ' entries') : 'Logged')}
       ${
         history
-          ? btn('today', 'Return to today', '', 'nchip')
+          ? btn('today', 'Back to today', '', 'nchip')
           : `<div class="log-actions">
         ${btn('add', icon('add', 19) + 'Log meal', '', 'primary')}
         ${btn('snack', icon('add', 16) + 'Snack', '', 'nchip')}
@@ -481,10 +484,11 @@ export function nutritionView(root, api) {
           sup: x.sup > 0,
         })[filter],
     );
-    return `<div class="nline"><b>${p.system === 'eu' ? 'EFSA' : 'US DRI'} · ${p.age} · ${p.sex === 'm' ? 'Male' : 'Female'}</b>${btn('profile', 'Profile ›')}</div>
+    return `<div class="nutrient-person">${p.system === 'eu' ? 'EFSA' : 'US DRI'} · ${p.age} · ${p.sex === 'm' ? 'Male' : 'Female'}</div>
     <div class="nfields">${select('mode', { personal: 'Personal', dv: 'FDA DV', amount: 'Amounts' }, mode)}${select('scope', { both: 'Food + stack', food: 'Food only' }, only ? 'food' : 'both')}</div>
     ${select('filter', filters, filter)}
-    <p>Logged only · Tick marks 100%. A dash means unknown. Partial totals omit missing values. Upper limits always check the recorded stack.</p>
+    <details class="coverage-key"><summary>How to read coverage</summary>
+    <p>The tick marks 100%. A second bar appears when supplements change the total. A dash means unknown. Partial totals omit missing values. Upper limits check all logged supplements, even in Food only.</p></details>
     <div class="nbox">${fold(
       'Supplement breakdown',
       doses(day)

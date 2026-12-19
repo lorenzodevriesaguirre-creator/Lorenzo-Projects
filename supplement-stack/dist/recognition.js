@@ -1,8 +1,8 @@
-import { food, round } from './meals.js?v=7d';
-import { pantry } from './pantry.js?v=7d';
+import { food, round } from './meals.js?v=7e';
+import { pantry } from './pantry.js?v=7e';
 
 import { japaneseFoods } from './japan.js';
-import { japaneseItem } from './meal-review.js?v=7d';
+import { japaneseItem } from './meal-review.js?v=7e';
 
 // Used only to give manual and on-device searches some portion shortcuts.
 // Cloud estimates never use this parser.
@@ -112,7 +112,7 @@ let catalog;
 export async function search(text) {
   const query = text.trim().toLowerCase();
   if (!query) return [];
-  catalog ||= { ...pantry, ...(await import('./foods.js?v=7d')).default };
+  catalog ||= { ...pantry, ...(await import('./foods.js?v=7e')).default };
   const words = query.split(/\s+/);
   const matches = Object.entries(catalog).filter(
     ([code, [name]]) => code === query || words.every((w) => name.toLowerCase().includes(w)),

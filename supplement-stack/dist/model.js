@@ -1,4 +1,4 @@
-import { dayKey, defaultPrefs, recommended, scenario } from './data.js?v=7d';
+import { dayKey, defaultPrefs, recommended, scenario } from './data.js?v=7e';
 const KEY = 'lorenzo-stack-v2';
 export function load(storage, now) {
   let saved = {},

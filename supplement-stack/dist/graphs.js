@@ -1,5 +1,5 @@
-import { ids, supplements, scenarios, vacation, scenario, quantity, time, total, sources } from './data.js?v=7d';
-import { exposure } from './model.js?v=7d';
+import { ids, supplements, scenarios, vacation, quantity, time, total, sources } from './data.js?v=7e';
+import { exposure } from './model.js?v=7e';
 
 // Rounded figure readings are joined only within the measured interval.
 const tyrosinePlasma = [
@@ -192,8 +192,7 @@ function legendCheckbox(id) {
   return `<label class="option"><input type="checkbox" data-series-toggle="${id}" checked><span class="swatch" style="--series:${seriesColor(id)}"></span>${supplements[id].name}</label>`;
 }
 export function graphMarkup() {
-  return `<div class="screen-head"><p class="muted" id="kinetic-scenario"></p></div>
-    <div class="segment" role="group" aria-label="Graph mode">
+  return `<div class="segment" role="group" aria-label="Graph mode">
       <button data-mode="combined">Exposure</button><button data-mode="profiles">Profiles</button><button data-mode="intake">Intake</button>
     </div>
     <div class="section-title"><select id="basis" aria-label="Dose basis"><option value="forecast">Logged + upcoming</option><option value="plan">Full plan</option><option value="logged">Logged only</option></select><button class="square" data-expand="kinetics" aria-label="Expand chart"></button></div>
@@ -308,7 +307,7 @@ export function setupGraphs(root, getData) {
   }
   function render() {
     tooltip.hidden = true;
-    const { list, prefs, prev, now, id, comparison, wake, bed, planned } = getData(
+    const { list, prefs, prev, now, comparison, wake, bed, planned } = getData(
       seriesComparison,
       root.querySelector('#basis').value,
     );
@@ -326,7 +325,7 @@ export function setupGraphs(root, getData) {
     slider.max = BED;
     cursor = Math.min(BED, Math.max(START, cursor));
     root.querySelector('#basis-note').textContent = {
-      forecast: 'Filled markers show logs. Outlines show upcoming doses. Missed doses and those under review are excluded.',
+      forecast: '● Logged   ○ Upcoming · Excludes missed or flagged',
       plan: '',
       logged: '',
     }[root.querySelector('#basis').value];
@@ -446,7 +445,6 @@ export function setupGraphs(root, getData) {
     root.querySelector('#chart-key').innerHTML = keys
       .map(([key, label]) => `<span><i class="key-${key}"></i>${label}</span>`)
       .join('');
-    root.querySelector('#kinetic-scenario').textContent = scenario(id).name;
     root.querySelector('#half-value').textContent = `${prefs.half} hours`;
     root.querySelector('#carryover-label').textContent = `Previous-day carryover: ${prev.label}.`;
     const all = [...prev.list, ...list];

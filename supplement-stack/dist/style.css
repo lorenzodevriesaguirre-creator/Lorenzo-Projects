@@ -954,28 +954,6 @@ body[data-phase='night'] #mast {
   animation-delay: -8s;
   background: #22cfee15;
 }
-.water-value {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 5px;
-  font-size: 1rem;
-  font-weight: 550;
-  color: var(--muted);
-}
-.water-value strong {
-  color: var(--aqua);
-  font-size: 1.65rem;
-  letter-spacing: -0.04em;
-}
-.water-value small,
-.water-value span {
-  font-size: 0.82rem;
-  font-weight: 500;
-}
-.water-value span {
-  margin-left: auto;
-}
 .quick {
   gap: 7px;
   margin-top: 13px;
@@ -1357,9 +1335,6 @@ body.full #nav {
 .layout > *,
 .columns > * {
   min-width: 0;
-}
-.screen-head {
-  display: none;
 }
 .carry-model,
 #analytics > div:not(.segment) {
@@ -2197,7 +2172,7 @@ dialog:has(#activity-form) {
   scroll-padding-bottom: 70px;
 }
 
-.water-shortcut .quick {margin-top:0;}
+.water-shortcut .quick { margin-top: 0 }
 .quick button {min-height:44px;white-space:nowrap;padding:0 3px}
 .quick button[data-ml="250"] {background:color-mix(in srgb,var(--aqua) 18%,var(--surface))}
 .routine-line {margin:6px 0 12px}
@@ -2244,3 +2219,104 @@ dialog:has(#activity-form) {
   .week { margin-inline: -10px }
   .week button { min-height: 58px }
 }
+
+/* Daily actions share one progress surface. */
+#home .progress { border-radius: 22px 22px 0 0; box-shadow: none }
+#home .water-shortcut {
+  margin: 0;
+  padding: 0 clamp(10px, 3vw, 18px) 14px;
+  background: var(--surface);
+  border-radius: 0 0 22px 22px;
+}
+#home .water-next { margin: 0; border-top: 1px solid var(--line); font-size: .82rem }
+#home .water-next strong { font-size: .93rem; white-space: nowrap }
+#home .home-details { margin-top: 16px }
+#home .quick button { font-size: clamp(.74rem, 3.3vw, .92rem); background: var(--wash) }
+#home .quick button[data-ml="250"] { background: color-mix(in srgb, var(--aqua) 17%, var(--surface)) }
+#home .routine-line { margin-block: 7px 0; border: 0 }
+#home .review-dose { min-height: 44px; border-top: 1px solid var(--line) }
+#timeline .day-info { border-bottom: 1px solid var(--line) }
+#timeline .moment.current .when span {
+  color: var(--accent);
+  font-weight: 650;
+  background: var(--wash);
+  border-radius: 7px;
+  padding: 4px 8px;
+}
+#timeline .moment.finished .when { color: var(--muted) }
+#timeline .moment.finished .when:before { background: var(--aqua) }
+#timeline .moment .dose.done .glyph { background: none }
+
+#carry .compartment .qty.filled {
+  color: var(--part);
+  background: color-mix(in srgb, var(--part) 12%, transparent);
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-weight: 650;
+}
+#carry .part-label small { display: block; margin-top: 4px; line-height: 1.4 }
+#carry .carry-model { padding-bottom: 6px }
+#carry .model { height: clamp(216px, 60vw, 395px) }
+#carry .carry-model .caption { margin-top: 0; font-size: .8rem }
+#carry .layout { gap: 12px }
+
+/* Primary destinations and secondary chart modes have different shapes. */
+#analysis-tabs { margin-bottom: 14px }
+#kinetics > .segment, #hydration .h-modes {
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  gap: 0;
+}
+#kinetics > .segment button, #hydration .h-modes button {
+  background: none;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding-inline: 2px;
+  font-size: clamp(.75rem, 3.4vw, .92rem);
+}
+#kinetics > .segment button[aria-pressed=true], #hydration .h-modes button[aria-pressed=true] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+#kinetics #basis-note { font-size: .8rem; line-height: 1.45 }
+#hydration .water-head { align-items: flex-start }
+#water-summary { flex: 1; min-width: 0 }
+.water-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 5px }
+.water-stats span { font-size: .8rem; color: var(--muted) }
+.water-stats strong {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(1.12rem, 5vw, 1.52rem);
+  letter-spacing: -.03em;
+}
+.water-stats > div:first-child strong { color: var(--aqua) }
+#water-summary .h-next { margin: 10px 0 0; font-size: .86rem }
+#history .week-title { font-size: .85rem; margin: 20px 0 7px }
+#history .weekly { padding: 12px 0; border: 0; background: var(--wash); border-radius: 15px }
+#history .weekly b { font-size: clamp(.86rem, 3.7vw, 1.1rem); margin-top: 4px }
+#history .week button[aria-pressed=true] { background: var(--accent); color: var(--bg) }
+#history .week button[aria-pressed=true] small { color: inherit }
+#history .daily-log { border-top: 1px solid var(--line); padding-top: 15px; margin-top: 22px }
+#settings .preferences { margin-bottom: 14px }
+#settings .preferences h2 { font-size: 1rem; padding-block: 12px }
+#settings .preferences .segment { margin-bottom: 10px }
+#settings .preferences .agenda strong { color: var(--muted); font-size: .9rem; font-weight: 500 }
+#settings .preferences .agenda { margin: 0 }
+#settings .preferences #phone { border-top: 1px solid var(--line) }
+@media(max-width:600px) {
+  .subhead:has(.scenario) { flex-flow: row wrap; align-items: center; gap: 0 10px }
+  .subhead .scenario { max-width: 100%; font-size: .85rem }
+
+}
+
+#timeline .now-button { display: grid; gap: 1px; justify-items: center; line-height: 1.15 }
+.now-button time { color: var(--muted); font-size: .75rem; font-weight: 530; white-space: nowrap }
+[data-page='timeline'] .day-context { margin-block: -3px -4px }
+#settings .preferences .agenda > span { font-weight: 620; font-size: 1rem }
+#settings #trip-state { color: var(--accent); font-size: .94rem; font-weight: 620 }
+#settings .preferences .agenda { min-height: 54px }
+#history .week button[aria-pressed=true] b { background: conic-gradient(var(--aqua) var(--progress), var(--line) 0) }
+#history .week button[aria-pressed=true] b:after { inset: 3px }

@@ -932,3 +932,32 @@ body[data-page='nutrition'] #mast {
 #nutrition .menu-mode:empty { display: none }
 
 #nutrition .nmetric > summary::after { display: none }
+
+#nutrition .day-nav { margin-block: 4px; justify-content: space-between }
+#nutrition .day-nav strong { font-size: .92rem; font-weight: 580 }
+#nutrition .day-nav + .diary-energy {
+  background: var(--surface);
+  border-radius: 20px;
+  padding: 16px;
+  margin: 0 0 14px;
+}
+#nutrition .entry-action {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--accent);
+  font-size: .88rem;
+  font-weight: 580;
+  font-variant-numeric: tabular-nums;
+}
+#nutrition .nutrient-person {
+  font-size: .88rem;
+  color: var(--muted);
+  margin: 16px 0 4px;
+}
+#nutrition .coverage-key summary { font-size: .85rem; color: var(--accent); font-weight: 550 }
+#nutrition .coverage-key { margin: 0 }
+#nutrition .nmetric .ncompare strong { color: var(--ink); font-variant-numeric: tabular-nums }
+#nutrition .nmetric .nbar { height: 6px; margin-block: 9px }
+#nutrition .nmetric summary { padding-block: 14px }
+#nutrition .nmetric .nline b { font-size: 1rem }
+#nutrition .nmeal .nopen > span:not(.entry-action) { min-width: 0 }

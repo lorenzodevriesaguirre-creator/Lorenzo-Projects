@@ -1,4 +1,4 @@
-import { supplements, time } from './data.js?v=7d';
+import { supplements, time } from './data.js?v=7e';
 
 const compartments = [
   { id: 'caffeine', level: 'Top', code: 'C · 100', length: 19.4, width: 6.5 },
@@ -247,10 +247,10 @@ export function carryMarkup() {
       .join('')}</div>
     <canvas id="pill-model" class="model" aria-label="Three-compartment pill container cutaway" role="img">Use the compartment list for capsule quantities and fit.</canvas>
 
-    <p class="caption center">Drag to rotate · Fit is theoretical</p>
+    <p class="caption center">Drag to rotate · Fit unverified</p>
   </div>
   <div class="carry-setup">
-    <div class="section-title"><h2>Compartments</h2><p id="carry-count" class="status"></p></div>
+    <div class="section-title"><h2>Pack today</h2><p id="carry-count" class="status"></p></div>
     <div id="compartment-list"></div><details id="packing"><summary>Packing checklist</summary><div id="packed"></div></details>
     <details><summary>Container settings</summary><div class="fields">
       <label class="field">Internal diameter (mm)<input type="number" data-pref="diameter" min="10" max="32" step=".1"></label>
@@ -335,10 +335,10 @@ export function renderCarry(root, list, prefs) {
           <span class="part-label"><strong><i class="swatch" style="--series:var(--graph-${part.id})"></i>${part.level} · ${part.code}</strong>
           <small>${supplements[part.id].name}${times ? ` · ${times}` : ''}</small>
           ${fitWarning || sizeNote ? `<small class="${fitWarning ? 'warning' : 'muted'}">${[fitWarning, sizeNote].filter(Boolean).join(' · ')}</small>` : ''}</span>
-          <span class="qty">${count ? `×${count}` : 'Empty'}</span>
+          <span class="qty ${count ? 'filled' : ''}" style="--part:var(--graph-${part.id})">${count ? `×${count}` : 'Empty'}</span>
         </summary>
       <p class="caption">${part.length} × ${part.width} mm${fit.angle ? ' · ' + fit.angle + '° tilt from vertical' : ''}${count && fit.gap >= 0 ? ' · ' + fit.gap.toFixed(2) + ' mm minimum wall clearance' : ''}</p>
-      <button class="text" data-view="exploded">Show exploded view</button></details>
+      </details>
     </section>`;
     })
     .join('');
