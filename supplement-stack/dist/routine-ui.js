@@ -1,8 +1,8 @@
-import { setTiming } from './meals.js?v=7c';
-import { time } from './data.js?v=7c';
-import { isoTime, parseTime } from './hydration-ui.js?v=7c';
+import { setTiming } from './meals.js?v=7d';
+import { time } from './data.js?v=7d';
+import { isoTime, parseTime } from './hydration-ui.js?v=7d';
 
-import { nightEnd } from './adaptive.js?v=7c';
+import { nightEnd } from './adaptive.js?v=7d';
 
 const timing = (key, label, value) =>
   `<label class="field">${label}<input type="time" name="${key}" required value="${isoTime(value)}"></label>`;

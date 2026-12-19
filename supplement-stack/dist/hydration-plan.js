@@ -1,4 +1,4 @@
-import { dayKey, time, TIMES, BED } from './data.js?v=7c';
+import { dayKey, time, TIMES, BED } from './data.js?v=7d';
 
 const activities = {
   school: 'School · no gym',

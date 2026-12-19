@@ -924,3 +924,11 @@ body[data-page='nutrition'] #mast {
 #nutrition .planning {margin-top: 10px; font-variant-numeric: tabular-nums;}
 #nutrition .planning summary {padding: 12px 0; font-size: 15px; cursor: pointer;}
 #nutrition .planning p {font-size: 13px; line-height: 1.45;}
+
+#nutrition .energy-count small { text-align: right; line-height: 1.4 }
+#nutrition .nmetric h3 { font-size: .92rem; margin: 15px 0 6px }
+#nutrition .nmetric .nline > span, #nutrition .nmeal b, #nutrition .nlist .nline { overflow-wrap: anywhere }
+#nutrition .nmetric .nline strong { flex-shrink: 0 }
+#nutrition .menu-mode:empty { display: none }
+
+#nutrition .nmetric > summary::after { display: none }

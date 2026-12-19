@@ -1372,7 +1372,7 @@ body.full #nav {
   border: 0;
   color: var(--ink);
   background: radial-gradient(ellipse at center, var(--wash), var(--surface) 71%);
-  height: clamp(282px, 75vw, 405px);
+  height: clamp(232px, 65vw, 405px);
   cursor: grab;
 }
 .center {
@@ -2052,7 +2052,7 @@ body.full #viewport {
 }
 
 @media (max-height: 520px) and (pointer: coarse) {
-  body:has(input:focus:not([type='checkbox'], [type='range'])) #nav {
+  body:has(textarea:focus, input:focus:not([type='checkbox'], [type='range'])) #nav {
     display: none;
   }
 }
@@ -2236,4 +2236,11 @@ dialog:has(#activity-form) {
   .now-button { min-width: 44px }
   .routine-line > button { gap: 6px; font-size:.82rem }
   .routine-line > button span { font-size: .76rem }
+}
+
+.chart-empty { padding: 20px 0; max-width: 42ch; margin-inline: auto }
+.subhead [data-action="today"] { min-height: 44px; min-width: 44px }
+@media (max-width: 380px) {
+  .week { margin-inline: -10px }
+  .week button { min-height: 58px }
 }

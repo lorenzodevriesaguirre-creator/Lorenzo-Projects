@@ -78,6 +78,12 @@ export function setupPhone(plan, notify, canSync = () => true) {
     busy = false;
   function sync(force = false) {
     if (!canSync() || !on() || !capable || needsIcon || busy) return sequence;
+    if (navigator.onLine === false) {
+      last = '';
+      clearTimeout(retry);
+      status('Offline', 'Your last synced reminders may still arrive. Reconnect to update them.');
+      return sequence;
+    }
     const snapshot = plan(choices);
     const serialized = JSON.stringify(snapshot);
     if (!force && serialized === last) return sequence;
@@ -93,7 +99,7 @@ export function setupPhone(plan, notify, canSync = () => true) {
         const sub = await readSubscription();
         if (!sub) throw Error('permission');
         await request('sync', { ...snapshot, subscription: sub, rev });
-        if (rev === revision) status('On', 'Synced. Logged and skipped items stay quiet.');
+        if (rev === revision && navigator.onLine !== false) status('On', 'Synced. Logged and skipped items stay quiet.');
       })
       .catch((error) => {
         if (rev !== revision) return;
@@ -103,6 +109,8 @@ export function setupPhone(plan, notify, canSync = () => true) {
           localStorage.setItem(prefKey, JSON.stringify(choices));
           paint();
           status('Off', 'Check notification access in Settings, then enable again.');
+        } else if (navigator.onLine === false) {
+          status('Offline', 'Reconnect to sync your changes.');
         } else {
           status('Retry', 'Check your connection. Changes haven’t synced yet.');
           notify('Reminders haven’t synced. Reconnect to update.');
@@ -188,6 +196,7 @@ export function setupPhone(plan, notify, canSync = () => true) {
     lock(true);
     try {
       await sequence;
+      if (!last || !on() || !canSync() || navigator.onLine === false) return;
       await request('test');
       status('On', 'Test sent. Check Notification Center.');
     } catch {
@@ -196,6 +205,7 @@ export function setupPhone(plan, notify, canSync = () => true) {
       lock(false);
     }
   };
+  window.addEventListener('offline', () => sync(true));
   window.addEventListener('online', () => sync(true));
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) sync(true);

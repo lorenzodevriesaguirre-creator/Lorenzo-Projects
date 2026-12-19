@@ -1,6 +1,6 @@
-import { food, nutritionSum, round } from './meals.js?v=7c';
-import { pantry } from './pantry.js?v=7c';
-import { references } from './food-guide.js?v=7c';
+import { food, nutritionSum, round } from './meals.js?v=7d';
+import { pantry } from './pantry.js?v=7d';
+import { references } from './food-guide.js?v=7d';
 import { survey } from './survey.js';
 import { japaneseFoods } from './japan.js';
 
@@ -68,7 +68,7 @@ async function ingredient(part, previous) {
         url: 'https://fdc.nal.usda.gov/food-details/' + code.slice(3) + '/nutrients',
       };
     } else {
-      const row = pantry[code] ?? (await import('./foods.js?v=7c')).default[code];
+      const row = pantry[code] ?? (await import('./foods.js?v=7d')).default[code];
       item = food(code, grams, name, row);
     }
     if (['01211', '01077'].includes(code)) {

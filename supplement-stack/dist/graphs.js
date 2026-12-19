@@ -1,5 +1,5 @@
-import { ids, supplements, scenarios, vacation, scenario, quantity, time, total, sources } from './data.js?v=7c';
-import { exposure } from './model.js?v=7c';
+import { ids, supplements, scenarios, vacation, scenario, quantity, time, total, sources } from './data.js?v=7d';
+import { exposure } from './model.js?v=7d';
 
 // Rounded figure readings are joined only within the measured interval.
 const tyrosinePlasma = [
@@ -326,7 +326,7 @@ export function setupGraphs(root, getData) {
     slider.max = BED;
     cursor = Math.min(BED, Math.max(START, cursor));
     root.querySelector('#basis-note').textContent = {
-      forecast: 'Filled = logged · Outline = upcoming. Review and missed doses excluded.',
+      forecast: 'Filled markers show logs. Outlines show upcoming doses. Missed doses and those under review are excluded.',
       plan: '',
       logged: '',
     }[root.querySelector('#basis').value];
@@ -370,9 +370,15 @@ export function setupGraphs(root, getData) {
             `<div class="track-row"><span>${supplements[sid].name}</span><div class="event-band" style="--series:${seriesColor(sid)}">${[list, ...(other ? [other] : [])].flatMap((doses, i) => doses.filter((dose) => dose.supplement === sid).map((dose) => `<span class="event-mark ${!dose.logged ? 'pending-dose' : ''} ${i ? 'compare' : ''}" style="left:${(100 * (dose.minute - START)) / (BED - START)}%" title="${time(dose.minute)} · ${quantity(dose.amount, sid)}${i ? ' · comparison' : ''}"></span>`)).join('')}</div></div>`,
         )
         .join('')}</div>`;
-    if (mode === 'combined') {
+    if (!visible.size) {
+      area.innerHTML = '<p class="caption chart-empty">All supplements are hidden. <button class="text" data-restore-series>Show all supplements</button></p>';
+    } else if (mode === 'combined') {
       const lines = modelIds.filter((sid) => visible.has(sid)).flatMap((sid) => polysets(sid, 'model'));
-      area.innerHTML = `${lines.some((l) => l.points.some((p) => p[1] > 0)) ? '' : '<p class="caption">Open Profiles for individual supplements.</p>'}<p class="chart-unit">Dose-equivalent mg</p>${chart({ ...meta, curves: lines, max: roundMax(lines, capBand), unit: 'dose-equivalent mg', title: 'Combined exposure', band: capBand })}`;
+      const hasExposure = lines.some(line => line.points.some(point => point[1] > 0));
+      const empty = lines.length
+        ? 'No exposure to plot for this selection. Check the dose filter or open Profiles.'
+        : 'Select caffeine or L-theanine in Compare and filter, or open Profiles.';
+      area.innerHTML = hasExposure ? `<p class="chart-unit">Dose-equivalent mg</p>${chart({ ...meta, curves: lines, max: roundMax(lines, capBand), unit: 'dose-equivalent mg', title: 'Combined exposure', band: capBand })}` : `<p class="caption chart-empty">${empty}</p>`;
     } else if (mode === 'intake' && prefs.normalized) {
       const lines = ids.filter((sid) => visible.has(sid)).flatMap((sid) => polysets(sid, 'intake'));
       area.innerHTML = `<p class="chart-unit">% of intake</p>${chart({ ...meta, curves: lines, max: Math.max(100, ...lines.flatMap((l) => l.points.map((p) => p[1]))), unit: 'percent of intake', title: 'Normalized cumulative intake' })}`;
@@ -451,7 +457,7 @@ export function setupGraphs(root, getData) {
     updateCursor();
   }
   root.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-mode],#show-all');
+    const button = event.target.closest('[data-mode],#show-all,[data-restore-series]');
     if (!button) return;
     if (button.dataset.mode) mode = button.dataset.mode;
     else {

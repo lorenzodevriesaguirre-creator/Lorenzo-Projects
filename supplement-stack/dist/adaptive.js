@@ -1,7 +1,7 @@
-import { mealSchedule } from './meals.js?v=7c';
-import { plan, planId, entries, TIMES, dayKey, clock, time } from './data.js?v=7c';
-import { buildHydration, defaults, foodTotal, waterTotal } from './hydration-plan.js?v=7c';
-import { exposure } from './model.js?v=7c';
+import { mealSchedule } from './meals.js?v=7d';
+import { plan, planId, entries, TIMES, dayKey, clock, time } from './data.js?v=7d';
+import { buildHydration, defaults, foodTotal, waterTotal } from './hydration-plan.js?v=7d';
+import { exposure } from './model.js?v=7d';
 
 export const nightEnd = (bed, wake) => (bed < wake ? bed + 1440 : bed);
 const gymMode = (a) => a === 'weekday' || a === 'sunday';

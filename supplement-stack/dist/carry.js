@@ -1,4 +1,4 @@
-import { supplements, time } from './data.js?v=7c';
+import { supplements, time } from './data.js?v=7d';
 
 const compartments = [
   { id: 'caffeine', level: 'Top', code: 'C · 100', length: 19.4, width: 6.5 },
@@ -247,7 +247,12 @@ export function carryMarkup() {
       .join('')}</div>
     <canvas id="pill-model" class="model" aria-label="Three-compartment pill container cutaway" role="img">Use the compartment list for capsule quantities and fit.</canvas>
 
-    <p class="caption center">Drag to rotate · Fit is theoretical</p><details><summary>Container settings</summary><div class="fields">
+    <p class="caption center">Drag to rotate · Fit is theoretical</p>
+  </div>
+  <div class="carry-setup">
+    <div class="section-title"><h2>Compartments</h2><p id="carry-count" class="status"></p></div>
+    <div id="compartment-list"></div><details id="packing"><summary>Packing checklist</summary><div id="packed"></div></details>
+    <details><summary>Container settings</summary><div class="fields">
       <label class="field">Internal diameter (mm)<input type="number" data-pref="diameter" min="10" max="32" step=".1"></label>
       <label class="field">Usable depth (mm)<input type="number" data-pref="depth" min="10" max="42" step=".1"></label>
       <label class="field">Tyrosine length (mm, assumed)<input type="number" data-pref="tyLength" min="9" max="35" step=".1"></label>
@@ -255,10 +260,6 @@ export function carryMarkup() {
       <label class="field">Rotation<input id="azimuth" type="range" min="-180" max="180" step="1" value="-35"></label>
       <label class="field">Elevation<input id="elevation" type="range" min="-90" max="90" step="1" value="16"></label>
     </div><p class="caption">Estimated from photos, caffeine 19.4 × 6.5 mm, L-theanine 18.9 × 6.7 mm, D3 + K2 10.5 × 6.2 mm and magnesium 20.32 × 8.4 mm. Tyrosine and B-complex dimensions are unverified.</p></details>
-  </div>
-  <div class="carry-setup">
-    <div class="section-title"><h2>Compartments</h2><p id="carry-count" class="status"></p></div>
-    <div id="compartment-list"></div><details id="packing"><summary>Packing checklist</summary><div id="packed"></div></details>
   </div></div>`;
 }
 export function setupCarry(root, getData) {
@@ -318,7 +319,7 @@ export function renderCarry(root, list, prefs) {
   const expanded = new Set(
     [...root.querySelectorAll('.compartment:has(details[open])')].map((el) => el.dataset.compartment),
   );
-  root.querySelector('#carry-count').textContent =
+  root.querySelector('#carry-count').textContent = !list.length ? 'Nothing to pack' :
     `${list.length} ${list.length === 1 ? 'capsule' : 'capsules'}`;
   root.querySelector('#compartment-list').innerHTML = parts(list, prefs)
     .map((part) => {
