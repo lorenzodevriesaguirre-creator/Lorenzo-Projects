@@ -2202,3 +2202,12 @@ dialog:has(#activity-form) {
 .quick button[data-ml="250"] {background:color-mix(in srgb,var(--aqua) 18%,var(--surface))}
 .routine-line {margin:6px 0 12px}
 #why summary {min-height:44px;display:flex;align-items:center}
+
+#save-warning {
+  padding: calc(env(safe-area-inset-top) + 8px) 16px 8px;
+  color: var(--warning);
+  background: var(--surface);
+  font-size: .92rem;
+  text-align: center;
+}
+#save-warning button { color: var(--accent); padding-inline: 10px }

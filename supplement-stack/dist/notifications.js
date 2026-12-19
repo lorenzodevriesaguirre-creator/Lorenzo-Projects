@@ -16,7 +16,7 @@ export const notificationSettings = `<details id="phone">
   <label class="option" id="foreground-option"><input type="checkbox" id="reminders">In-app supplement alerts</label>
 </details>`;
 
-export function setupPhone(plan, notify) {
+export function setupPhone(plan, notify, canSync = () => true) {
   const capable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   const ios =
     /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -77,7 +77,7 @@ export function setupPhone(plan, notify) {
     retry,
     busy = false;
   function sync(force = false) {
-    if (!on() || !capable || needsIcon || busy) return sequence;
+    if (!canSync() || !on() || !capable || needsIcon || busy) return sequence;
     const snapshot = plan(choices);
     const serialized = JSON.stringify(snapshot);
     if (!force && serialized === last) return sequence;
@@ -88,7 +88,7 @@ export function setupPhone(plan, notify) {
     status('Syncing', 'Saving reminder times…');
     sequence = sequence
       .then(async () => {
-        if (rev !== revision || !on()) return;
+        if (rev !== revision || !on() || !canSync()) return;
         if (Notification.permission !== 'granted') throw Error('permission');
         const sub = await readSubscription();
         if (!sub) throw Error('permission');

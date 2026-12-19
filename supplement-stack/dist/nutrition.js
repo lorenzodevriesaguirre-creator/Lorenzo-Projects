@@ -1343,5 +1343,13 @@ export function nutritionView(root, api) {
       if (ticket === revision) error(e);
     }
   });
-  return { render, edit, reset };
+  function editing() {
+    return !tabs[view];
+  }
+  function refresh() {
+    // Returning from a main tab must not recreate form fields or interrupt a scan.
+    if (!editing() || !root.childElementCount) render();
+    else if (view === 'edit' && field('total')) field('total').innerHTML = totals();
+  }
+  return { refresh, editing, edit, reset };
 }

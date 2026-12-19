@@ -98,9 +98,12 @@ let now = new Date(),
   key = dayKey(now);
 let storage,
   state,
-  locked = false;
+  locked = false,
+  savedCopy,
+  conflict = false;
 try {
   storage = window.localStorage;
+  savedCopy = storage.getItem(KEY);
   state = read(storage, now);
 } catch {
   state = read(null, now);
@@ -125,7 +128,7 @@ let active = 'home',
 let toastTimer;
 function toast(message, undo) {
   const toast = $('toast');
-  toast.textContent = message;
+  toast.textContent = $('save-warning').hidden ? message : 'Temporary copy · ' + message;
   if (undo) {
     const button = document.createElement('button');
     button.textContent = 'Undo';
@@ -138,16 +141,29 @@ function toast(message, undo) {
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => toast.replaceChildren(), undo ? 4700 : 2800);
 }
+function storageWarning() {
+  const warning = $('save-warning');
+  warning.hidden = false;
+  warning.innerHTML = conflict
+    ? 'Another tab updated your records. This copy is paused. <button data-action="export">Export copy</button><button data-action="reload">Load latest</button>'
+    : 'Changes are temporary. <button data-action="export">Export copy</button>' +
+      (locked ? 'Open Settings to restore a backup.' : '<button data-action="retry-save">Retry</button>');
+}
 function save() {
-  if (!locked)
-    try {
-      storage.setItem(KEY, JSON.stringify(state));
-      phone.sync();
-      return;
-    } catch {
-      locked = true;
+  if (locked || conflict) return storageWarning();
+  try {
+    if (storage.getItem(KEY) !== savedCopy) {
+      conflict = true;
+      return storageWarning();
     }
-  toast('Storage unavailable. Changes are temporary.');
+    const next = JSON.stringify(state);
+    if (next !== savedCopy) storage.setItem(KEY, next);
+    savedCopy = next;
+    $('save-warning').hidden = true;
+  } catch {
+    return storageWarning();
+  }
+  phone.sync();
 }
 function sync() {
   ({ d: day, record } = today(state, session.date));
@@ -250,7 +266,7 @@ function scenarioSheet() {
 function modal(title, content) {
   $('toast').replaceChildren();
   const sheet = $('sheet');
-  sheet.innerHTML = `<header class="section-title"><h2>${title}</h2>${btn('close', 'Close', 'close')}</header>${content}`;
+  sheet.innerHTML = `<header class="section-title"><h2 id="sheet-title">${title}</h2>${btn('close', 'Close', 'close')}</header>${content}`;
   if (!sheet.open) sheet.showModal();
   sheet.scrollTop = 0;
 }
@@ -851,7 +867,7 @@ function settingsUI() {
     <p id="offline" class="caption"></p></div>`;
 }
 settingsUI();
-const phone = setupPhone((choices) => reminderPlan(state, day, water, choices, session.date), toast);
+const phone = setupPhone((choices) => reminderPlan(state, day, water, choices, session.date), toast, () => !conflict && !locked && $('save-warning').hidden);
 
 function controls() {
   for (const input of all('[data-pref]')) {
@@ -887,7 +903,7 @@ function draw() {
   appearance();
   if (active === 'home') home();
   if (active === 'settings') stockSummary();
-  if (active === 'nutrition') nutrition.render();
+  if (active === 'nutrition') nutrition.refresh();
   if (active === 'timeline') timeline();
   if (active === 'carry') {
     $('school-kit').hidden = day.vacation;
@@ -962,6 +978,21 @@ function otherDoses(d) {
   return entries(plan('tyro-double', { ...d, evening: true })).filter(
     (x) => x.id !== 'k2' && !existing.has(x.id),
   );
+}
+const doseFields = ['checks','actual','amounts','assumed','offsets','zones','skip'];
+function captureDoses(d, ids) {
+  const snapshot = doseFields.map(field => [field, { ...d[field] }]);
+  return () => {
+    for (const [field, values] of snapshot) {
+      if (!ids) d[field] = values;
+      else for (const id of ids) {
+        if (Object.hasOwn(values,id)) (d[field] ??= {})[id] = values[id];
+        else if (d[field]) delete d[field][id];
+      }
+    }
+    persist();
+    draw();
+  };
 }
 function mark(date, id, value, skip = false, amount, k2) {
   const d = state.days[date];
@@ -1180,9 +1211,11 @@ function expand(id) {
   else plotWater();
 }
 function meal(id) {
+  const previous = record.meals[id];
   if (record.meals[id]) delete record.meals[id];
   else {
     const m = water.mealRows.find((x) => x.id === id);
+    if (!m) return;
     record.meals[id] = {
       ...logRecipe(state,day,id),
       id,
@@ -1195,6 +1228,12 @@ function meal(id) {
   }
   persist();
   draw();
+  toast(previous ? 'Meal removed' : 'Meal logged', () => {
+    if (previous) record.meals[id] = previous;
+    else delete record.meals[id];
+    persist();
+    draw();
+  });
 }
 function refreshClock() {
   if (dayKey(localDay(state, new Date()).date) !== key) {
@@ -1213,7 +1252,10 @@ document.addEventListener('click', (event) => {
   if (!button || (button.form && button.type === 'submit')) return;
   const a = button.dataset;
   if (a.go) {
-    if (a.go==='nutrition' && active==='nutrition') nutrition.reset();
+    if (a.go === 'nutrition' && active === 'nutrition') {
+      if (nutrition.editing()) return;
+      nutrition.reset();
+    }
     if (a.go === 'history' && (active !== 'analytics' || panel !== 'history')) {
       selected = session.date;
       weekOffset = 0;
@@ -1264,8 +1306,9 @@ document.addEventListener('click', (event) => {
     if (!done && (current.review || (current.carry && current.minute < nowMin)))
       return doseSheet(date, id);
     if (!done && taken(d).some((x) => x.supplement === current.supplement)) return doseSheet(date, id);
+    const undo = captureDoses(d, id === 'd3' ? ['d3','k2'] : [id]);
     mark(date, id, done ? null : nowMin);
-    if (active === 'home' && !done) toast(`Logged at ${time(nowMin)}`, () => mark(date, id, null));
+    toast(done ? 'Entry removed' : `Logged at ${time(nowMin)}`, undo);
     return;
   }
   if (a.ml) {
@@ -1387,6 +1430,16 @@ document.addEventListener('click', (event) => {
     case 'next':
       selectDate(shift(selected, 7));
       break;
+    case 'retry-save':
+      save();
+      if ($('save-warning').hidden) toast('Changes saved');
+      break;
+    case 'reload':
+      modal('Load latest records?', '<p>This discards temporary edits in this tab.</p><button data-action="export" class="text">Export this copy first</button><button class="primary" data-action="confirm-reload">Load latest</button>');
+      break;
+    case 'confirm-reload':
+      location.reload();
+      break;
     case 'export':
       download();
       break;
@@ -1403,22 +1456,19 @@ document.addEventListener('click', (event) => {
       break;
     case 'reset':
       modal(
-        'Clear today’s checks?',
-        '<button class="primary" data-action="confirm-reset">Clear supplement checks</button>',
+        'Clear today’s supplement log?',
+        '<p>This clears today’s supplement times, quantities and skips. It keeps your schedule, meals and drinks.</p><button class="primary" data-action="confirm-reset">Clear supplement log</button>',
       );
       break;
-    case 'confirm-reset':
-      day.checks = {};
-      day.actual = {};
-      day.amounts = {};
-      day.assumed = {};
-      day.offsets = {};
-      day.zones = {};
-      day.skip = {};
+    case 'confirm-reset': {
+      const undo = captureDoses(day);
+      for (const field of doseFields) day[field] = {};
       persist();
       $('sheet').close();
       draw();
+      toast('Supplement log cleared',undo);
       break;
+    }
   }
 });
 document.addEventListener('change', (event) => {
@@ -1572,7 +1622,11 @@ document.addEventListener('visibilitychange', () => {
 });
 window.addEventListener('pageshow', tick);
 window.addEventListener('storage', (e) => {
-  if (e.key === KEY && e.newValue !== JSON.stringify(state)) location.reload();
+  if ((e.key !== KEY && e.key !== null) || e.newValue === savedCopy) return;
+  if (!$('sheet').open && !nutrition.editing() && $('save-warning').hidden &&
+      !document.activeElement.matches('input, textarea, select')) return location.reload();
+  conflict = true;
+  storageWarning();
 });
 dark.addEventListener('change', () => {
   appearance();
