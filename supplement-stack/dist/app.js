@@ -254,12 +254,12 @@ function scenarioSheet() {
       <span>${item.name}${hint}</span>${selected ? icon('check') : ''}</button>`;
   });
   modal(
-    'Schedule',
+    'Choose a schedule',
     `<button class="trip-choice" data-action="vacation" role="switch" aria-checked="${day.vacation}">
       <span>Vacation<small>Creatine, D3 + K2, B complex and magnesium</small></span><i></i>
     </button>
-    <p class="caption">${day.vacation ? 'On every day. Switch off or choose a regular plan to end vacation.' : 'Vacation stays on until you switch it off.'}</p>
-    <div class="section-title"><h3>Today’s regular plan</h3></div>
+    <p class="caption">${day.vacation ? 'Choosing a daily plan below ends vacation.' : 'Vacation applies every day until switched off.'}</p>
+    <div class="section-title"><h3>Today only</h3></div>
     <div class="list">${regular.join('')}</div>`,
   );
 }
@@ -274,7 +274,7 @@ function ring(type, ratio) {
   return `<span class="ring ${type}"><svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="31"/><circle cx="36" cy="36" r="31" pathLength="100" stroke-dasharray="${Math.min(100, ratio * 100)} 100" transform="rotate(-90 36 36)"/></svg>${icon(type, 25)}</span>`;
 }
 function quickWater() {
-  return `<div class="quick" role="group" aria-label="Log water">${[...new Set([150, 250, h.bottle])].map((n) => `<button data-ml="${n}" aria-label="Log ${n} ml water">+${n} ml</button>`).join('')}<button data-action="drink" aria-label="Custom drink">Other</button></div>`;
+  return `<div class="quick" role="group" aria-label="Log water">${[...new Set([150, 250, h.bottle])].map((n) => `<button data-ml="${n}" aria-label="Log ${n} ml water">+${n} ml</button>`).join('')}<button data-action="drink" aria-label="Custom drink">Custom</button></div>`;
 }
 const doseName = (item) =>
   item.id === 'd3'
@@ -429,8 +429,13 @@ function home() {
   ];
   const first = flags.find((x) => x.minute >= nowMin) ?? flags[0];
   $('home').innerHTML = `${progress()}
- <div class="water-shortcut">${quickWater()}</div>
- <div class="routine-line"><button data-action="activity" aria-label="Edit today’s routine"><b>${day.paused ? 'Paused' : 'Adaptive'}</b><span>${water.gym ? 'Gym ' + time(water.gym.start) : 'No gym'} · Bed ${time(day.bed)}</span><strong>Edit day</strong></button>
+ <div class="water-shortcut">
+   <button class="water-next" data-go="timeline" data-filter="water">
+     <strong>Water</strong><span>${nextWater ? `${nextWater.to ? 'Training' : 'Next'} · ${periodTime(nextWater)} · ${ml(nextWater.ml)}${nextWater.kind === 'as-needed' ? ' if needed' : ''}` : 'No more planned'}</span>${icon('next',14)}
+   </button>
+   ${quickWater()}
+ </div>
+ <div class="routine-line"><button data-action="activity" aria-label="Edit today’s routine"><b>${day.paused ? 'Paused' : 'Adaptive'}</b><span>${water.gym ? 'Gym ' + time(water.gym.start) : 'No gym'} · Bed ${time(day.bed)}</span><strong>Edit routine</strong></button>
  ${water.gym && nowMin >= water.gym.end && nowMin <= water.gym.end + 90 ? `<p class="caption">After training, drink to thirst and replace sweat losses, even near bedtime.</p>` : ''}
  ${first ? `<button class="review-dose" data-date="${key}" data-dose="${first.id}">Review ${doseName(first)} · ${time(first.minute)} ${icon('next', 14)}</button>` : ''}
 </div>
@@ -440,7 +445,7 @@ function home() {
       <div class="section-title"><h2>Hydration</h2>${link('hydration', 'Details')}</div>
       <div class="surface group hydration-box"><div class="water-meter" style="--level:${Math.min(100, (water.recorded / water.target) * 100)}%"></div>
         <div class="water-value"><strong id="water-number">${compact(water.recorded)}</strong> <small>ml logged</small><span>${ml(water.forecast)} projected</span></div>
-        <p class="caption">${nextWater ? `Next · ${periodTime(nextWater)} · ${ml(nextWater.ml)} ${nextWater.to ? 'across training' : nextWater.kind === 'as-needed' ? 'as needed' : 'suggested'}` : 'Drink to thirst. No catch-up needed.'}</p>
+        <p class="caption">${ml(foodTotal(Object.values(record.meals)))} from logged meals · ${ml(water.other)} other drinks</p>
         </div>
     </div><div><div class="section-title"><h2>${later.length ? 'Coming up' : 'Today’s log'}</h2><button class="text" data-go="timeline" data-filter="all">View day ${icon('next', 15)}</button></div>
       <div class="surface group">${later.length ? later.map((e) => `<button class="agenda" data-go="timeline" data-at="${e.at}">${icon(e.type === 'logged' ? 'water' : e.type, 19)}<span>${eventTitle(e)}</span><time>${time(e.at)}</time></button>`).join('') : `<button class="agenda" data-go="history">${icon('calendar')}<span>Review your week</span>${icon('next', 16)}</button>`}</div>
@@ -490,11 +495,9 @@ function agendaGroups() {
 function focusDay(filter = 'all') {
   timelineFilter = filter;
   showEarlier = false;
-  timelineStart = Math.max(0, nowMin - 15);
   // Show the entire short supplement list, including morning checks.
   if (filter === 'pill') showEarlier = true;
-  if (water.gym && nowMin >= water.gym.start && nowMin < water.gym.end)
-    timelineStart = Math.min(timelineStart, water.gym.start);
+
 }
 
 function agendaRow(e) {
@@ -509,7 +512,10 @@ function agendaRow(e) {
   if (e.meal) {
     const saved = record.meals[e.meal.id];
     done = !!saved;
-    detail = saved ? `Logged ${time(saved.at)}` : e.meal.skipped ? 'Skipped' : '';
+    const recipe = saved?.recipe ?? e.meal.recipe;
+    const name = recipe?.name;
+    detail = [saved ? `Logged ${time(e.meal.at)}` : e.meal.skipped ? 'Skipped' : '',
+      name && name !== title ? escape(name) : ''].filter(Boolean).join(' · ');
     action = `data-edit-meal="${e.meal.id}"`;
     control = e.meal.skipped ? '' : logButton(`data-meal="${e.meal.id}"`, e.title, done);
   } else if (type === 'water') {
@@ -559,7 +565,12 @@ function agendaStop(group, next) {
         ? 'Now'
         : 'Up next · ' + countDown(at)
       : '';
-  const done = events.every((e) => !pendingEvent(e));
+  const done = events.every(e => {
+    if (e.items) return e.items.every(x => day.checks[x.id]);
+    if (e.meal) return !!record.meals[e.meal.id];
+    if (e.type === 'gym') return !!record.training;
+    return e.type === 'logged';
+  });
   return `<article data-minute="${at}" class="moment ${current || ongoing ? 'current' : ''} ${done ? 'finished' : ''}">
     <div class="when"><time datetime="${isoTime(at)}">${time(at)}</time>${status ? `<span>${status}</span>` : ''}</div>
     <div class="stop-rows">${events.map(agendaRow).join('')}</div>
@@ -569,18 +580,22 @@ function agendaStop(group, next) {
 function timeline() {
   const groups = agendaGroups();
   const next = groups.find((g) => g.at >= nowMin && g.events.some(pendingEvent));
+  const running = groups.find(g => g.events.some(e => e.to && e.at <= nowMin && nowMin < e.to && pendingEvent(e)));
+  timelineStart = Math.max(0,Math.min(nowMin - 15, running?.at ?? nowMin));
   const earlier = groups.filter((g) => g.at < timelineStart);
-  if (earlier.length && earlier.length === groups.length) earlier.pop();
   const later = groups.slice(earlier.length);
   const expanded = showEarlier;
-  const filters = { all: 'All', pill: 'Supplements', water: 'Water' };
+  const filters = { all: 'All', pill: 'Doses', meal: 'Meals', water: 'Water' };
+  const showDoses = timelineFilter === 'pill' || timelineFilter === 'all';
+  const earlierCount = earlier.flatMap(g => g.events).reduce((n,e) => n + (e.items?.length ?? 1),0);
+  const mealInfo = `<span>${Object.keys(record.meals).length} logged</span><button class="text" data-action="new-meal">${icon('add',16)} ${nutrition.editing() ? 'Resume entry' : 'Add meal'}</button>`;
   const summary = stats(day);
-  const info =
+  const info = timelineFilter === 'meal' ? mealInfo :
     timelineFilter === 'water'
       ? `<span>${ml(water.recorded)} logged</span><button class="text" data-action="drink">${icon('add', 16)} Add drink</button>`
       : timelineFilter === 'pill'
-        ? `<span>${summary.done} of ${summary.count} logged</span><button class="text" data-action="routine">Edit schedule ${icon('next', 15)}</button>`
-        : '<button class="text" data-action="activity">Edit today’s routine</button>';
+        ? `<span>${summary.done} of ${summary.count} logged</span><button class="text" data-action="routine">Edit routine ${icon('next', 15)}</button>`
+        : `<span>${summary.done}/${summary.count} doses · ${ml(water.recorded)}</span><button class="text" data-action="activity">Edit routine</button>`;
   const saved = all('#timeline .day-tools details').map((x) => x.open);
   $('timeline').innerHTML = `<div class="day-bar">
       <div class="segment" role="group" aria-label="Show events">${Object.entries(filters)
@@ -591,13 +606,15 @@ function timeline() {
         .join('')}</div>
       <button class="text now-button" data-action="now" aria-label="Jump to now">${icon('clock', 17)} Now</button></div>
     ${info ? `<div class="day-info">${info}</div>` : ''}
-    ${earlier.length && later.length ? `<button class="earlier" data-action="earlier" aria-expanded="${expanded}" aria-controls="earlier-list">${icon('down', 16)}${expanded ? 'Hide earlier' : 'Earlier today'}<span>${time(earlier[0].at)}${earlier.length > 1 ? ' – ' + time(earlier.at(-1).at) : ''}</span></button>` : ''}
+    ${earlier.length ? `<button class="earlier" data-action="earlier" aria-expanded="${expanded}" aria-controls="earlier-list">${icon('down', 16)}${expanded ? 'Hide earlier' : 'Earlier today'}<span>${earlierCount} ${earlierCount === 1 ? 'entry' : 'entries'}</span></button>` : ''}
     <div class="flow" id="earlier-list" ${expanded ? '' : 'hidden'}>${earlier.map((g) => agendaStop(g, next)).join('')}</div>
     <div class="flow" id="upcoming">${later.map((g) => agendaStop(g, next)).join('')}</div>
+    ${!later.length ? `<p class="day-end">${groups.length ? 'Nothing else scheduled today.' : 'No scheduled entries today.'}</p>` : ''}
     <div class="surface group day-tools">
-      ${timelineFilter === 'water' ? `<button class="agenda" data-go="hydration">${icon('water')}<span>Hydration details</span>${icon('next', 16)}</button>` : totals(day) + safety()}
-      ${timelineFilter !== 'water' && otherDoses(day).length ? '<button data-action="other-dose" class="text">Log an unplanned supplement</button>' : ''}
-      ${timelineFilter !== 'water' ? '<button data-action="reset"  class="text">Reset today’s supplement checks</button>' : ''}
+      ${timelineFilter === 'meal' ? '<button class="agenda" data-go="nutrition">' + icon('meal') + '<span>Open Nutrition</span>' + icon('next',16) + '</button>' : ''}
+      ${timelineFilter === 'water' ? `<button class="agenda" data-go="hydration">${icon('water')}<span>Hydration details</span>${icon('next', 16)}</button>` : showDoses ? totals(day) + safety() : ''}
+      ${showDoses && otherDoses(day).length ? '<button data-action="other-dose" class="text">Log an unplanned supplement</button>' : ''}
+      ${showDoses ? '<button data-action="reset" class="text">Clear supplement log</button>' : ''}
     </div>`;
   all('#timeline .day-tools details').forEach((x, i) => (x.open = !!saved[i]));
 }
@@ -611,7 +628,7 @@ function jump(at) {
     viewport.scrollTop = 0;
     return;
   }
-  const top = stop.getBoundingClientRect().top + viewport.scrollTop;
+  const top = stop.getBoundingClientRect().top - viewport.getBoundingClientRect().top + viewport.scrollTop;
   const bar = document.querySelector('.day-bar');
   const inset = parseFloat(getComputedStyle(bar).top) + bar.offsetHeight;
   viewport.scrollTop = top < Math.min(viewport.clientHeight * 0.45, 300) ? 0 : top - inset - 8;
@@ -758,14 +775,14 @@ function hydration() {
   const mealLogged = foodTotal(Object.values(record.meals));
   const next = water.next;
   $('water-summary').innerHTML =
-    `<dl class="h-totals"><div><dt>Water logged</dt><dd>${ml(water.recorded)}</dd></div><div><dt>Water ahead</dt><dd>${ml(water.forecast - water.recorded)}</dd></div><div><dt>Other drinks</dt><dd>${ml(water.other)}</dd></div><div><dt>Meals logged</dt><dd>${ml(mealLogged)}</dd></div><div><dt>Meals ahead</dt><dd>${ml(food - mealLogged)}</dd></div><div><dt>Training ahead</dt><dd>${ml(waterTotal(water.remaining.filter((w) => w.kind === 'exercise')))}</dd></div></dl>
+    `<dl class="h-totals"><div><dt>Water logged</dt><dd>${ml(water.recorded)}</dd></div><div><dt>Water planned</dt><dd>${ml(water.forecast - water.recorded)}</dd></div><div><dt>Other drinks</dt><dd>${ml(water.other)}</dd></div><div><dt>Food & milk logged</dt><dd>${ml(mealLogged)}</dd></div><div><dt>Food & milk planned</dt><dd>${ml(food - mealLogged)}</dd></div><div><dt>Gym water planned</dt><dd>${ml(waterTotal(water.remaining.filter((w) => w.kind === 'exercise')))}</dd></div></dl>
     <p class="h-next">${next ? `Next · ${periodTime(next)} · ${ml(next.ml)}${next.to ? ' across training' : next.kind === 'as-needed' ? ' as needed' : ''}` : 'Drink to thirst. No catch-up needed.'}</p>`;
   $('quick').innerHTML = quickWater();
   $('drink-list').innerHTML = records(key);
   $('meal-list').innerHTML = water.mealRows
     .map(
       (m) =>
-        `<label class="option"><input type="checkbox" data-meal="${m.id}" ${record.meals[m.id] ? 'checked' : ''}>${m.name} · ${m.skipped ? 'Skipped' : '~' + ml(m.milk + m.solid)}</label><button class="text" data-edit-meal="${m.id}">Edit ${m.name.toLowerCase()}</button>`,
+        `<label class="option"><input type="checkbox" data-meal="${m.id}" ${m.skipped ? 'disabled' : ''} ${record.meals[m.id] ? 'checked' : ''}>${m.name} · ${m.skipped ? 'Skipped' : '~' + ml(m.milk + m.solid)}</label><button class="text" data-edit-meal="${m.id}">Edit ${m.name.toLowerCase()}</button>`,
     )
     .join('');
   $('h-periods').innerHTML =
@@ -777,7 +794,7 @@ function hydration() {
       )
       .join('');
   $('advice').innerHTML =
-    `<p>Ease routine drinking from ${time(water.reduced)}. Use enough for pills, thirst or recovery. No evening catch-up.</p><p>${water.routine.heat === 'hot' ? 'In heat or humidity, keep water available. ' : ''}Spread training water across the session and adjust to sweating.</p>${water.routine.bathroom ? `<p>Bathroom reminder before ${time(day.bed)}</p>` : ''}<button class="text" data-action="activity">Edit today’s routine</button> ${link('settings', 'Settings')}`;
+    `<p>Ease routine drinking from ${time(water.reduced)}. Use enough for pills, thirst or recovery. No evening catch-up.</p><p>${water.routine.heat === 'hot' ? 'In heat or humidity, keep water available. ' : ''}Spread training water across the session and adjust to sweating.</p>${water.routine.bathroom ? `<p>Bathroom reminder before ${time(day.bed)}</p>` : ''}<button class="text" data-action="activity">Edit routine</button> ${link('settings', 'Settings')}`;
   $('h-total-water').textContent =
     `${ml(water.forecast)} projected water + ${ml(food)} food and milk = ${ml(water.forecast + food)} estimated. Other beverages are listed separately.`;
   const prev = state.hdays[dayKey(shift(session.date, -1))];
@@ -1276,7 +1293,17 @@ document.addEventListener('click', (event) => {
     document.querySelector(`[data-show="${a.show}"]`).focus({ preventScroll: true });
     return;
   }
+  if (a.action === 'new-meal') {
+    go('nutrition');
+    if (!nutrition.editing()) nutrition.add();
+    return;
+  }
   if (a.foodEdit) {
+    if (nutrition.editing()) {
+      $('sheet').close();
+      go('nutrition');
+      return toast('Finish your open entry first.');
+    }
     $('sheet').close();
     go('nutrition');
     nutrition.edit(a.foodEdit);
@@ -1613,7 +1640,13 @@ function tick() {
   if (active === 'analytics' && panel === 'hydration') hydration();
   if (active === 'timeline') {
     $('live-time').textContent = time(nowMin);
+    const anchor = all('#timeline .moment').find(el => el.offsetHeight && el.getBoundingClientRect().bottom > 80);
+    const top = anchor?.getBoundingClientRect().top;
     timeline();
+    if (anchor && $('viewport').scrollTop > 100) {
+      const updated = document.querySelector(`#timeline [data-minute="${anchor.dataset.minute}"]`);
+      if (updated?.offsetHeight) $('viewport').scrollTop += updated.getBoundingClientRect().top - top;
+    }
   }
 }
 setInterval(tick, 10000);

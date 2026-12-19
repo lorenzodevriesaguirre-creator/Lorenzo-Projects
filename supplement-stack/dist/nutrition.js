@@ -1351,5 +1351,5 @@ export function nutritionView(root, api) {
     if (!editing() || !root.childElementCount) render();
     else if (view === 'edit' && field('total')) field('total').innerHTML = totals();
   }
-  return { refresh, editing, edit, reset };
+  return { refresh, editing, edit, reset, add: () => act('add') };
 }
