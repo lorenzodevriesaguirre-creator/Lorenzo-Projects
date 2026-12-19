@@ -20,7 +20,7 @@ The diary, serving corrections and saved recipes use local storage and on-device
 
 Run the meal API separately with Cloudflare Workers Free from `worker/wrangler.jsonc`. Use encrypted Worker secrets `GEMINI_API_KEY` (unbilled project), `TAVILY_API_KEY` (optional, free plan with pay-as-you-go off) and `MEAL_DEVICE_SECRET` (same private value as before to retain the device code). Pairing uses the first four bytes of HMAC-SHA256 of `pair-v1` as an unsigned big-endian integer padded to ten decimal digits. A new pairing is required after migration. Keep the key and code private.
 
-Before production, pin the verified HTTPS workers.dev URL ending in /meal in `dist/meal-review.js` and test real photo, text, combined and menu requests. Empty configuration disables remote estimates. The app sends meal data on explicit submission. Provider quota failures never route through Netlify. The site itself and reminders still use hosting credits.
+The verified HTTPS endpoint is pinned in `dist/meal-review.js`. The Worker also serves the standalone calculator. To regenerate its browser bundle, install esbuild locally and run `node worker/build-calculator.mjs` after changing its client code. Empty configuration disables remote estimates. The app sends meal data on explicit submission. Provider quota failures never route through Netlify. The site itself and reminders still use hosting credits.
 
 ## Device data
 

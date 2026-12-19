@@ -5,7 +5,7 @@ import { survey } from './survey.js';
 import { japaneseFoods } from './japan.js';
 
 // The verified Worker origin is pinned before release.
-const modelPath = '';
+const modelPath = 'https://lorenzo-meal-analysis.lorenzodevriesaguirre.workers.dev/meal';
 export const accessFlag = 'lorenzo-meal-token-v2';
 export function connected() {
   try {

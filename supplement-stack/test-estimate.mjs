@@ -166,3 +166,7 @@ try {
 console.log(
   'Meal calculations, P80, menu provenance, Worker access and simulated provider responses passed.',
 );
+
+const cooked = await reviewedMeal(interpret(output([item('friedEgg', 50), item('oliveOil', 5)]), true));
+assert.equal(Math.round(nutritionSum(cooked.items, 'kcal').value), 116);
+assert.equal(interpret(output([item('friedEgg', 100)]), true).items[0].reference, 'friedEgg');
