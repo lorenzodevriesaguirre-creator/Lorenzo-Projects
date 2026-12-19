@@ -1,4 +1,4 @@
-import { sources, bLabel } from './data.js?v=7b';
+import { sources, bLabel } from './data.js?v=7c';
 export const safety = () => `
         <details class="notes"><summary>Safety notes</summary>
           <p>This planner records a reported routine. Review it with a clinician, especially if taking prescription medication or experiencing adverse symptoms.</p>

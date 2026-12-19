@@ -1,4 +1,4 @@
-import { pantry, keys } from './pantry.js?v=7b';
+import { pantry, keys } from './pantry.js?v=7c';
 export const slots = {
   breakfast: 'Breakfast',
   lunch: 'Lunch',

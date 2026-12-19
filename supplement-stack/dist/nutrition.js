@@ -1,5 +1,5 @@
-import { time, sources, supplements } from './data.js?v=7b';
-import { doses } from './store.js?v=7b';
+import { time, sources, supplements } from './data.js?v=7c';
+import { doses } from './store.js?v=7c';
 import {
   slots,
   mealTitle,
@@ -11,7 +11,7 @@ import {
   setTiming,
   number as n,
   escapeText as esc,
-} from './meals.js?v=7b';
+} from './meals.js?v=7c';
 import {
   coverage,
   supplementValues,
@@ -21,7 +21,7 @@ import {
   vitamins,
   minerals,
   fatty,
-} from './references.js?v=7b';
+} from './references.js?v=7c';
 import {
   describe,
   search,
@@ -32,12 +32,12 @@ import {
   product,
   readLabel,
   parseLabel,
-} from './recognition.js?v=7b';
+} from './recognition.js?v=7c';
 
-import { icon } from './visual.js?v=7b';
-import { requestMeal, connected, kcalRange, cleanLink } from './meal-review.js?v=7b';
-import { shift } from './store.js?v=7b';
-import { dayKey } from './data.js?v=7b';
+import { icon } from './visual.js?v=7c';
+import { requestMeal, connected, planningEstimate, kcalRange, cleanLink } from './meal-review.js?v=7c';
+import { shift } from './store.js?v=7c';
+import { dayKey } from './data.js?v=7c';
 const tabs = { meals: 'Diary', analysis: 'Insights', coverage: 'Nutrients', library: 'Saved' };
 const macros = ['protein', 'carbs', 'fat'];
 const paints = ['var(--aqua)', 'var(--accent)', 'var(--warning)'];
@@ -64,7 +64,12 @@ const amount = (items, k) => {
   const { value, partial } = nutritionSum(items, k);
   return (value == null ? '—' : Math.round(value * 10) / 10) + (partial && value != null ? '*' : '');
 };
-const energy = (items) => `${amount(items, 'kcal')} kcal`;
+function energy(items) {
+  const estimate = planningEstimate(items, 'kcal');
+  return estimate
+    ? `≈${Math.round(estimate.upper)} kcal${estimate.partial ? '*' : ''}`
+    : `${amount(items, 'kcal')} kcal`;
+}
 const summary = (items) =>
   `${energy(items)} · ${macros.map((k, i) => 'PCF'[i] + ' ' + amount(items, k)).join('  ')} g`;
 const bars = (v, color = 'var(--accent)', marker = 0) =>
@@ -105,7 +110,7 @@ function energyPanel(items, label) {
     ? `conic-gradient(var(--aqua) ${stops[0]}%,var(--accent) 0 ${stops[0] + stops[1]}%,var(--warning) 0)`
     : 'var(--line)';
   return `<div class="nenergy">
-    <div class="nring" style="background:${fill}"><div><b>${amount(items, 'kcal')}</b><small>kcal</small></div></div>
+    <div class="nring" style="background:${fill}"><div><b>${energy(items).replace(' kcal', '')}</b><small>kcal</small></div></div>
     <div><small>${label}</small>${macros.map((k, i) => row(`<i class="ndot" style="background:${paints[i]}"></i>${title(k)}`, amount(items, k) + ' g')).join('')}</div>
     </div>`;
 }
@@ -302,17 +307,46 @@ export function nutritionView(root, api) {
     );
     show(draft.items.length ? 'edit' : 'identify');
   }
+  function planningView(items) {
+    const rows = [
+      ['kcal', 'Energy', 'kcal'],
+      ['sat', 'Saturated fat', 'g'],
+      ['na', 'Sodium', 'mg'],
+      ['added', 'Added sugar', 'g'],
+      ['trans', 'Trans fat', 'g'],
+    ].flatMap(([key, name, unit]) => {
+      const estimate = planningEstimate(items, key);
+      if (!estimate) return [];
+      const format = (value) =>
+        value.toLocaleString('en-US', { maximumFractionDigits: unit === 'g' ? 1 : 0 });
+      const usual = format(estimate.value),
+        higher = format(estimate.upper);
+      if (usual === higher) return [];
+      return [
+        { key, higher, line: row(name, `${usual} → ${higher} ${unit}${estimate.partial ? '*' : ''}`) },
+      ];
+    });
+    if (!rows.length) return '';
+    const title = 'How portions affect this estimate';
+    return `<details class="planning"><summary>${title}</summary>${rows.map((r) => r.line).join('')}
+    <p>Usual → displayed high estimate. Macros and nutrient coverage use usual portions. Modelled 80th percentile using a triangular range from low, usual and high portion sizes. This assumes portions vary together. Actual odds are unknown. * Partial data.</p></details>`;
+  }
   function dayOverview(items, label) {
     const values = macros.map((key, i) => (nutritionSum(items, key).value || 0) * [4, 4, 9][i]);
     const sum = values.reduce((a, b) => a + b, 0);
     const total = nutritionSum(items, 'kcal');
+    const higher = planningEstimate(items, 'kcal');
     const display =
-      total.value != null ? Math.round(total.value).toLocaleString('en-US') : items.length ? '—' : '0';
+      total.value != null
+        ? Math.round(higher?.upper ?? total.value).toLocaleString('en-US')
+        : items.length
+          ? '—'
+          : '0';
     return `<div class="diary-energy">
-      <div class="energy-count"><b>${display}</b><span>kcal${total.partial ? '*' : ''}</span><small>${label}</small></div>
+      <div class="energy-count"><b>${display}</b><span>kcal${total.partial ? '*' : ''}</span><small>${higher ? 'High estimate' : label}</small></div>
       <div class="energy-strip" aria-hidden="true">${sum ? values.map((value, i) => (value ? `<i style="flex:${value};background:${paints[i]}"></i>` : '')).join('') : ''}</div>
       <div class="energy-facts">${macros.map((key, i) => `<div><small><i class="ndot" style="background:${paints[i]}"></i>${['Protein', 'Carbs', 'Fat'][i]}</small><b>${items.length ? amount(items, key) : '0'} g</b></div>`).join('')}</div>
-      ${total.partial ? '<small>* Some food data is missing</small>' : ''}</div>`;
+      ${total.partial ? '<small>* Some food data is missing</small>' : ''}${planningView(items)}</div>`;
   }
   function overview() {
     const { date, water, record, day, state } = ctx();
@@ -662,10 +696,9 @@ export function nutritionView(root, api) {
       }
       <div id="nt-status" role="status">${esc(notice)}</div>
       ${btn('analyze', revise ? 'Update estimate' : 'Estimate meal', '', 'primary')}
-      <details class="privacy"><summary>Uses OpenAI via Netlify</summary>
-        <p>Only when you tap Estimate or Update, the meal text, compressed photo and any corrections go to OpenAI via Netlify. A named dish can trigger a web search. Your profile and daily log stay here.</p>
-        <p>Netlify restricts model training. OpenAI may keep abuse monitoring logs for up to 30 days. The diary saves a photo only when you choose a thumbnail.</p>
-        ${link('https://docs.netlify.com/build/build-with-ai/security-and-privacy-for-ai-features/', 'Netlify privacy ↗') + link('https://developers.openai.com/api/docs/guides/your-data', 'OpenAI data controls ↗')}</details>
+      <details class="privacy"><summary>How meal analysis works</summary>
+        <p>Estimate and Update send this description, compressed photo and corrections through Cloudflare to Google Gemini. Google may review free-tier inputs and use them to improve products. A menu lookup sends search terms to Tavily.</p>
+        ${link('https://ai.google.dev/gemini-api/terms', 'Gemini terms ↗') + link('https://www.tavily.com/privacy', 'Tavily privacy ↗')}</details>
       ${
         revise
           ? ''

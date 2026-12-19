@@ -1,5 +1,5 @@
-import { ids, supplements, scenarios, vacation, scenario, quantity, time, total, sources } from './data.js?v=7b';
-import { exposure } from './model.js?v=7b';
+import { ids, supplements, scenarios, vacation, scenario, quantity, time, total, sources } from './data.js?v=7c';
+import { exposure } from './model.js?v=7c';
 
 // Rounded figure readings are joined only within the measured interval.
 const tyrosinePlasma = [

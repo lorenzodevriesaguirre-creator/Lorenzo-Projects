@@ -920,3 +920,7 @@ body[data-page='nutrition'] #mast {
     display: none;
   }
 }
+
+#nutrition .planning {margin-top: 10px; font-variant-numeric: tabular-nums;}
+#nutrition .planning summary {padding: 12px 0; font-size: 15px; cursor: pointer;}
+#nutrition .planning p {font-size: 13px; line-height: 1.45;}
