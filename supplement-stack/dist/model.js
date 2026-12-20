@@ -57,7 +57,7 @@ export function exposure(list, id, minute, half = 5) {
       sum +
       (id === 'caffeine'
         ? amount(dose.amount, hours, 0.2, half)
-        : amount(dose.amount, hours, 0.25, 1.2, 1 / 6))
+        : amount(dose.amount, hours, 0.25, 65 / 60, 1 / 6))
     );
   }, 0);
 }

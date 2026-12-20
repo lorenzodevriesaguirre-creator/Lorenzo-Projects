@@ -37,7 +37,8 @@ function svgFrame(plan, width, topValue) {
       t < plan.bedtime - ((plan.bedtime - plan.wake) * 55) / (right - left) &&
       (w > 500 ? t % 180 === 0 : t % 240 === 0),
   );
-  const axis = [plan.wake, ...hours, plan.bedtime]
+  const spaced=hours.filter((t,i)=>!i || x(t)-x(hours[i-1])>=51 || i%2===0);
+  const axis = [plan.wake, ...spaced, plan.bedtime]
     .map(
       (t, i, a) =>
         `<text x="${x(t)}" y="195" text-anchor="${i === 0 ? 'start' : i === a.length - 1 ? 'end' : 'middle'}">${time(t).replace(':00', '')}</text>`,
@@ -114,7 +115,7 @@ function distribution(plan, width) {
     `<div class="h-legend">${legend.map((key) => dot(key)).join('')}</div>`
   );
 }
-function cumulative(plan, day, width) {
+function cumulative(plan, day, width, focus) {
   const last = intakeSnapshot(plan, day, plan.bedtime);
   const frame = svgFrame(plan, width, gridMax(Math.max(...Object.values(last)), 500));
   const { x, y } = frame;
@@ -141,7 +142,7 @@ function cumulative(plan, day, width) {
     loggedCombined: 'loggedCombined',
     recorded: 'recorded',
   };
-  const plotted = lines
+  const plotted = lines.filter(k=>!focus||focus===k)
     .map((key) => {
       let path = `M ${x(sample[0])} ${y(intakeSnapshot(plan, day, sample[0] - 0.001)[key])}`;
       for (const t of sample) {
@@ -150,13 +151,15 @@ function cumulative(plan, day, width) {
           after = intakeSnapshot(plan, day, t)[key];
         path += ` L ${x(t)} ${y(before)} L ${x(t)} ${y(after)}`;
       }
-      return `<path d="${path}" fill="none" stroke="${v(colors[key])}" stroke-width="2" ${key === 'planned' || key === 'estimated' ? 'stroke-dasharray="5 3"' : ''}/>`;
+      const end=Math.min(plan.now,plan.bedtime);
+      const dot=['recorded','loggedCombined'].includes(key)&&day.water.length&&end>=plan.wake?`<circle cx="${x(end)}" cy="${y(intakeSnapshot(plan,day,end)[key])}" r="3.4" fill="${v(colors[key])}" stroke="var(--surface)"/>`:'';
+      return `${dot}<path d="${path}"  fill="none" stroke="${v(colors[key])}" stroke-width="2" ${key === 'planned' || key === 'estimated' ? 'stroke-dasharray="5 3"' : ''}/>`;
     })
     .join('');
   return (
     '<p class="chart-unit">ml · Solid logged · Dashed projection</p>' +
     frame.wrap(plotted, 'Cumulative estimated and logged water') +
-    `<div class="h-legend">${lines.map((key) => dot(colors[key], labels[names[key]])).join('')}${dot('sleep')}</div>`
+    `<div class="h-legend">${lines.map(key=>`<button class="water-key" data-water-line="${key}" aria-pressed="${focus===key}">${dot(colors[key],labels[names[key]])}</button>`).join('')}${plan.gym?dot('exercise','Training window'):''}${dot('sleep')}</div><small class="caption">${focus?'Tap the selected line to show all.':'Tap a label to isolate a line.'}</small>`
   );
 }
 function breakdown(plan, day) {
@@ -166,8 +169,8 @@ function breakdown(plan, day) {
     ['solid', meals.reduce((sum, item) => sum + item.solid, 0)],
   ];
   const grouped = [
-    ['Projection', sources(waterTotal(plan.water), plan.meals)],
     ['Logged', sources(waterTotal(day.water), Object.values(day.meals))],
+    ['Projection', sources(waterTotal(plan.water), plan.meals)],
   ];
   const total = (rows) => rows.reduce((sum, [, value]) => sum + value, 0);
   const max = Math.max(...grouped.map(([, rows]) => total(rows)), 1);
@@ -177,22 +180,27 @@ function breakdown(plan, day) {
         ([
           label,
           rows,
-        ]) => `<section class="h-source"><div class="section-title"><h3>${label}</h3><strong>${displayMl(total(rows))}</strong></div>
+        ]) => `<section class="h-source"><div class="section-title"><h3>${label}</h3><strong>${displayMl(total(rows))}${(label==='Logged'?Object.values(day.meals):plan.meals).some(m=>m.unknown)?' · partial':''}</strong></div>
     <div class="h-stack" aria-hidden="true">${rows.map(([key, value]) => `<i style="width:${(100 * value) / max}%;background:${v(key)}"></i>`).join('')}</div>
-    <div class="h-legend">${rows.map(([key, value]) => dot(key, `${labels[key]} ${displayMl(value)}`)).join('')}</div></section>`,
+    <div class="h-legend">${rows.map(([key, value]) => dot(key, `${labels[key]} ${displayMl(value).replace(' ',' ')}${total(rows)?' · '+Math.round(100*value/total(rows))+'%':''}`)).join('')}</div></section>`,
       )
       .join('') + '<p class="caption">Meal water uses marked meals. Other drinks are separate.</p>'
   );
 }
-export function drawHydration(mode, plan, day, width) {
+export function drawHydration(mode, plan, day, width, focus='') {
   if (mode === 'breakdown') return breakdown(plan, day);
-  if (mode === 'cumulative') return cumulative(plan, day, width);
+  if (mode === 'cumulative') return cumulative(plan, day, width, focus);
   return distribution(plan, width);
 }
 export function chartReadout(mode, plan, day, minute) {
   if (mode === 'cumulative') {
     const totals = intakeSnapshot(plan, day, minute);
-    return `Projected ${displayMl(totals.planned)} · logged ${displayMl(totals.recorded)}<br>Including meal water: projected ${displayMl(totals.estimated)} · logged ${displayMl(totals.loggedCombined)}`;
+    const last=day.water.filter(x=>x.at<=minute).sort((a,b)=>b.at-a.at)[0];
+    const meals=Object.values(day.meals).filter(x=>x.at<=minute);
+    const milk=meals.reduce((a,b)=>a+b.milk,0);
+    return `<span>Plain water</span><b>${displayMl(totals.recorded)}</b><b>${displayMl(totals.planned)}</b><span>With meals</span><b>${displayMl(totals.loggedCombined)}</b><b>${displayMl(totals.estimated)}</b>
+      <small>Logged · Milk ${displayMl(milk)} · Food ${displayMl(foodTotal(meals)-milk)}${meals.some(x=>x.unknown)?' · partial':''}</small>
+      ${last?`<small>Last drink · ${time(last.at)} · ${displayMl(last.ml)}</small>`:''}`;
   }
   const items = [
     ...plan.water.map((item) => ({

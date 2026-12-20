@@ -1,4 +1,5 @@
-import { ids, supplements, scenarios, vacation, quantity, time, total, sources } from './data.js?v=7e';
+import {csv,selection,when as time} from './util.js?v=10';
+import { bLabel, ids, supplements, scenarios, vacation, quantity, total, sources } from './data.js?v=7e';
 import { exposure } from './model.js?v=7e';
 
 // Rounded figure readings are joined only within the measured interval.
@@ -69,12 +70,32 @@ export const reference = {
   },
 };
 const profileNotes = {
+  caffeine: `This estimates the absorbed caffeine still circulating from the doses shown, in dose-equivalent mg. It omits food and drinks. The default half-life is 5 hours. <a href="https://pubmed.ncbi.nlm.nih.gov/6832208/">Oral absorption</a> · <a href="https://pubmed.ncbi.nlm.nih.gov/35280254/">Individual variability</a>`,
+  theanine: `A 10-minute delay, 15-minute absorption half-life and 65-minute elimination half-life come from a study of 25–100 mg in water. A separate 100 mg capsule study found a peak around 48 minutes. The 200 mg model is an extrapolation. <a href="${sources.theanine}">Human data</a> · <a href="https://pubmed.ncbi.nlm.nih.gov/23096008/">Capsule study</a>`,
   d3: `The 5,000 IU daily study measured cholecalciferol and 25(OH)D over days and weeks, so this daily chart shows intake. <a href="${sources.d3Study}">Human study</a>`,
-  b: `Each ingredient has distinct kinetics. Studies of <a href="https://pubmed.ncbi.nlm.nih.gov/8604671/">riboflavin</a> and <a href="https://pubmed.ncbi.nlm.nih.gov/34229268/">B6 vitamers</a> used different preparations. The chart shows the capsule taken.`,
+  b: `In six adults given 50 mg thiamin HCl, plasma thiamin peaked around 53 minutes after the oral dose. This timing applies only to the <a href="https://pubmed.ncbi.nlm.nih.gov/8436160/">B1 study</a>. <a href="https://pubmed.ncbi.nlm.nih.gov/33255787/">Folate form</a> and <a href="https://pubmed.ncbi.nlm.nih.gov/39683551/">B12 dose</a> affect absorption. Studies of <a href="https://pubmed.ncbi.nlm.nih.gov/8604671/">riboflavin</a> and <a href="https://pubmed.ncbi.nlm.nih.gov/34229268/">B6 vitamers</a> used different preparations. The chart shows the capsule taken.`,
   magnesium: `The track refers to elemental magnesium from the separate NOW supplement. A <a href="${sources.magStudy}">comparative human study</a> found no significant plasma change from baseline for its bisglycinate preparation at the sampled times. Intake is shown for this tablet and window.`,
 };
+const refDose={creatine:'5 g',k2:'1 mg MK-7',tyrosine:'100 mg/kg'};
+const extraStudy={
+  creatine:'<a href="https://pubmed.ncbi.nlm.nih.gov/8828669/">Muscle loading over weeks</a>',
+  k2:'<a href="https://pubmed.ncbi.nlm.nih.gov/23140417/">Lower-dose study</a> · MK-7 remained detectable for up to 48 hours after 420 µg with breakfast.'
+};
+function recordTrail(recent,sid){
+  if(!recent?.length)return '';
+  const amounts=recent.map(r=>total(r.doses,sid)),max=Math.max(...amounts);
+  const count=amounts.filter(v=>v>0).length;
+  const week=amounts.slice(-7).filter(v=>v>0);
+  const avg=week.length?'7-day average · '+quantity(week.reduce((a,b)=>a+b)/week.length,sid)+' per logged day ('+week.length+'/7)':'No logs in the past 7 days';
+  const label=count+' of 28 days logged · '+quantity(amounts.reduce((a,b)=>a+b,0),sid);
+  return `<div class="record-trail"><b>${label}</b><div role="img" aria-label="${label}">${amounts.map((a,i)=>`<i title="${recent[i].date} · ${a?quantity(a,sid):'No log'}" style="height:${a?a/max*100:8}%;background:${a?seriesColor(sid):'var(--line)'}"></i>`).join('')}</div><span>${recent[0].date} to today · logs only</span><br>${avg}</div>`;
+}
+function capsule(count){
+  if(!count)return '';
+  return `<dl class="capsule">${bLabel.map(([label,n,u])=>`<dt>${label}</dt><dd>${(n*count).toLocaleString('en-US')} ${u}</dd>`).join('')}</dl><a href="${sources.bLabel}">Capsule label</a>`;
+}
 const modelIds = ['caffeine', 'theanine'];
-const number = (value) => Number(value.toFixed(value < 10 ? 1 : 0)).toString();
+const number = (value) => value.toLocaleString('en-US',{maximumFractionDigits:2});
 const seriesColor = (id) => `var(--graph-${id})`;
 let START = 360,
   BED = 1290,
@@ -129,20 +150,20 @@ function chart({ curves, max, unit, title, width, compact, now, band, doses }) {
   const dx = w - left - right;
   const x = (t) => left + (dx * (t - START)) / (BED - START);
   const y = (v) => bottom - ((bottom - top) * v) / max;
-  const grid = [0, 0.25, 0.5, 0.75, 1]
+  const grid = (curves[0].id==='b'?[0,1]:[0, 0.25, 0.5, 0.75, 1])
     .map(
       (r) =>
         `<line x1="${left}" x2="${w - right}" y1="${y(max * r)}" y2="${y(max * r)}" stroke="var(--line)"/><text x="${left - 5}" y="${y(max * r) + 3}" text-anchor="end">${Number((max * r).toFixed(2))}</text>`,
     )
     .join('');
-  const divisions = w < 365 ? 3 : w < 540 ? 4 : 6;
+  const divisions = Math.max(1, Math.min(6, Math.floor(dx/(BED>=1440?102:79))));
   const ticks = Array.from({ length: divisions + 1 }, (_, i) => {
     const t =
       i === 0
         ? START
         : i === divisions
           ? BED
-          : Math.round((START + ((BED - START) * i) / divisions) / 30) * 30;
+          : Math.round(START + ((BED - START) * i) / divisions);
     return [t, time(t).replace(':00', '')];
   });
   const labels = ticks
@@ -158,9 +179,13 @@ function chart({ curves, max, unit, title, width, compact, now, band, doses }) {
     .filter((line) => line.points.length > 1)
     .map(
       ({ id, points, kind, compare }) =>
-        `<path data-series="${id}" data-kind="${kind}" stroke="${seriesColor(id)}" stroke-width="${compare ? 1.4 : 2.1}" opacity="${compare ? 0.56 : 1}" ${compare ? 'stroke-dasharray="3 4" data-comparison="true"' : kind === 'reference' ? 'stroke-dasharray="5 4"' : ''} d="${poly(points, x, y)}"/>`,
+        `<path data-series="${id}" data-kind="${kind}" stroke="${seriesColor(id)}" stroke-width="${compare ? 1.4 : 2.1}" opacity="${compare ? 0.56 : 1}" ${compare ? 'stroke-dasharray="9 3 1 3" data-comparison="true"' : kind === 'reference' ? 'stroke-dasharray="5 4"' : ''} d="${poly(points, x, y)}"/>`,
     )
     .join('');
+  const dots=curves.filter(l=>l.kind==='reference'&&!l.compare&&l.points.length).map(l=>{
+    const origin=l.points[0][0];
+    return reference[l.id].points.filter(([h])=>origin+h*60<=BED).map(([h,v])=>`<circle data-sample="${h}" cx="${x(origin+h*60)}" cy="${y(v)}" r="2.6" fill="${seriesColor(l.id)}"><title>+${h} h · ${number(v)} ${unit}</title></circle>`).join('');
+  }).join('');
   const peaks = curves
     .filter((l) => !l.compare && l.kind !== 'intake')
     .map((line) => {
@@ -181,59 +206,30 @@ function chart({ curves, max, unit, title, width, compact, now, band, doses }) {
       return `<circle cx="${x(d.minute) + offset * 7}" cy="9" r="3" stroke="${seriesColor(d.supplement)}" fill="${d.logged ? seriesColor(d.supplement) : 'var(--surface)'}"><title>${time(d.minute)} · ${quantity(d.amount, d.supplement)}</title></circle>`;
     })
     .join('');
-  return `<svg class="chart ${compact ? 'compact' : ''}" data-left="${left}" data-width="${dx}" data-viewwidth="${w}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${title}, ${unit}, from ${time(START)} to ${time(BED)}">
-  ${grid}${labels}${bandPath}${paths}${peaks}${symbols}
+  return `<svg tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight Home End" class="chart ${compact ? 'compact' : ''}" data-left="${left}" data-width="${dx}" data-viewwidth="${w}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${title}, ${unit}, from ${time(START)} to ${time(BED)}">
+  ${grid}${labels}${bandPath}${paths}${dots}${peaks}${symbols}
   <line x1="${x(sleepAt)}" x2="${x(sleepAt)}" y1="8" y2="${bottom}" stroke="var(--graph-d3)" stroke-width="2"><title>Bedtime ${time(sleepAt)}</title></line>
   ${now >= START && now <= BED ? `<line x1="${x(now)}" x2="${x(now)}" y1="${top}" y2="${bottom}" stroke="var(--separation)" stroke-width="1.3" stroke-dasharray="2 3"><title>Current time: ${time(now)}</title></line>` : ''}
   <line data-cursor x1="${left}" x2="${left}" y1="${top}" y2="${bottom}" stroke="var(--ink)" stroke-width="1" opacity=".75"/>
   </svg>`;
 }
-// Keep different units on their own scales. A step is intake, never a blood level.
-function intakeRows(ids, {width, now, doses}, other) {
-  const w = Math.max(245, Math.floor(width)), left = 6, dx = w - left * 2;
-  const x = t => left + dx * (t - START) / (BED - START);
-  return ids.map((sid, index) => {
-    const color = seriesColor(sid);
-    const max = Math.max(total(doses,sid),total(other || [],sid)) || 1;
-    const y = v => 26 - v * 19 / max;
-    const lines = [doses, ...(other ? [other] : [])].map((items, i) => {
-      if (!total(items,sid)) return '';
-      const path = poly(stepPoints(items,sid,false), x, y);
-      return `<path data-series="${sid}" data-kind="intake" stroke="${color}" stroke-width="2.2" ${i ? 'stroke-dasharray="4 4" opacity=".6"' : ''} d="${path}"/>`;
-    }).join('');
-    const marks = doses.filter(d=>d.supplement===sid).map(d=>
-      `<circle cx="${x(d.minute)}" cy="${y(amountAt(doses,sid,d.minute))}" r="3.6" stroke="${color}" stroke-width="1.6" fill="${d.logged ? color : 'var(--surface)'}"><title>${time(d.minute)} · ${quantity(d.amount,sid)}</title></circle>`
-    ).join('');
-    const last = index === ids.length-1;
-    const ticks = last ? [START, Math.round((START+BED)/60)*30, BED].map((t,i)=>
-      `<text x="${x(t)}" y="49" text-anchor="${['start','middle','end'][i]}">${time(t)}</text>`
-    ).join('') : '';
-    const name = supplements[sid].name;
-    return `<div class="intake-mini"><div><span>${name}</span><b data-amount-at="${sid}"></b></div>
-      <svg class="chart intake-plot" viewBox="0 0 ${w} ${last ? 55 : 34}" data-left="${left}" data-width="${dx}" data-viewwidth="${w}" role="img" aria-label="${name} cumulative intake, ${quantity(total(doses,sid),sid)} in view">
-      <line x1="${left}" x2="${w-left}" y1="26" y2="26" stroke="var(--line)"/>
-      <line x1="${x(sleepAt)}" x2="${x(sleepAt)}" y1="2" y2="31" stroke="var(--graph-d3)" stroke-width="2"/>
-      ${now>=START && now<=BED ? `<line x1="${x(now)}" x2="${x(now)}" y1="2" y2="31" stroke="var(--muted)" stroke-dasharray="2 3"/>` : ''}
-      ${lines}<line data-cursor y1="1" y2="32" stroke="var(--ink)" opacity=".75"/>${marks}${ticks}</svg></div>`;
-  }).join('');
-}
 function legendCheckbox(id) {
   return `<label class="option"><input type="checkbox" data-series-toggle="${id}" checked><span class="swatch" style="--series:${seriesColor(id)}"></span>${supplements[id].name}</label>`;
 }
 export function graphMarkup() {
-  return `<div class="segment" role="group" aria-label="Graph mode">
-      <button data-mode="combined">Exposure</button><button data-mode="profiles">Profiles</button><button data-mode="intake">Intake</button>
-    </div>
-    <div class="section-title"><select id="basis" aria-label="Dose basis"><option value="forecast">Logged + upcoming</option><option value="plan">Full plan</option><option value="logged">Logged only</option></select><button class="square" data-expand="kinetics" aria-label="Expand chart"></button></div>
+  return `    <div class="section-title"><select id="basis" aria-label="Dose basis"><option value="forecast">Logged + upcoming</option><option value="plan">Full plan</option><option value="logged">Logged only</option></select><button class="square" data-expand="kinetics" aria-label="Expand chart"></button></div>
     <p class="caption" id="basis-note"></p>
-    <div id="plot-legend"  class="plot-legend"></div>
-    <div id="charts"></div>
-    <p class="axis-key" id="chart-key"></p>
+
+
     <div id="chart-reader"><div class="section-title"><label for="cursor"><strong>Chart time</strong></label><button class="text" id="follow-now">Now</button><output id="cursor-time" for="cursor"></output></div>
     <input id="cursor" type="range" min="${START}" max="${BED}" step="1" value="${START}">
-    <div id="cursor-values"></div></div>
+    </div><p class="axis-key" id="chart-key"></p>
+    <div class="k-tools"><small>Drag a chart or tap a dose.</small><button class="text" data-at-bed>Bedtime</button></div>
+    <div id="charts"></div>
     <p id="bed-summary" class="status"></p><details class="graph-filters">
       <summary>Compare and filter</summary>
+      <label class="option"><input type="checkbox" id="overnight"> Extend through the night</label>
+      <button class="text" data-chart-csv>Export visible readings</button>
       <label class="field">Compare with<select id="comparison"><option value="">No comparison</option>${[...scenarios, vacation].map((s) => `<option value="${s.id}">${s.name}</option>`).join('')}</select></label>
       <div class="legend" aria-label="Supplement visibility">${ids.map(legendCheckbox).join('')}</div>
       <button class="text" id="show-all">Show all supplements</button>
@@ -244,19 +240,16 @@ export function graphMarkup() {
       <label class="option"><input data-pref="sensitivity" type="checkbox"> Show caffeine sensitivity range (2–9 h)</label>
       <label class="option"><input data-pref="carryover" type="checkbox"> Include previous-day caffeine</label>
       <p id="carryover-label" class="caption"></p>
-      <label class="option"><input data-pref="normalized" type="checkbox"> Normalize cumulative intake to % of each scenario’s plan</label>
-      
     </details>
     <details class="notes"><summary>Sources and methods</summary>
       <p>Exposure models use first-order absorption and elimination. Caffeine uses an illustrative 0.2 h absorption half-life, zero lag and 100% bioavailability. The 5 h elimination default is adjustable. The shaded band tests half-lives of 2 to 9 hours. It is a sensitivity analysis, not a confidence interval. <a href="${sources.caffeineOpinion}">EFSA caffeine review</a></p>
-      <p>L-theanine uses a 0.25 h absorption half-life, about 1.2 h elimination and a 10-minute lag. These are illustrative assumptions including 100% bioavailability. The cited study tested 25–100 mg in water, below the 200 mg capsule here. <a href="${sources.theanine}">FDA human PK review</a></p>
+      <p>L-theanine uses a 0.25 h absorption half-life, a 65-minute elimination half-life and a 10-minute lag. These are illustrative assumptions including 100% bioavailability. The cited study tested 25–100 mg in water, below the 200 mg capsule here. <a href="${sources.theanine}">FDA human PK review</a></p>
       <p>Modelled dose-equivalent amounts are estimates, not personal blood measurements, biological effects or tissue stores. Caffeine and L-theanine share the same units but their amounts do not measure comparable effects. Research profiles report group means from different doses and populations.</p>
     </details>`;
 }
 
 export function setupGraphs(root, getData) {
-  let mode = 'combined',
-    cursor = START,
+  let cursor = START,
     visible = new Set(ids),
     seriesComparison = '';
   let currentData,
@@ -268,6 +261,34 @@ export function setupGraphs(root, getData) {
   root.append(tooltip);
   const area = root.querySelector('#charts'),
     slider = root.querySelector('#cursor');
+  let dayId;
+  const basis=root.querySelector('#basis'),overnight=root.querySelector('#overnight');
+  function restoreDate(date){
+    const saved=selection(date,'kinetics');
+    dayId=date;
+    visible=new Set(Array.isArray(saved.ids)?ids.filter(k=>saved.ids.includes(k)):ids);
+    for(const el of root.querySelectorAll('[data-series-toggle]'))el.checked=visible.has(el.dataset.seriesToggle);
+    followNow=!Number.isFinite(saved.cursor);cursor=saved.cursor??START;
+    basis.value=['plan','logged'].includes(saved.basis)?saved.basis:'forecast';
+    overnight.checked=!!saved.night;
+    root.querySelector('#comparison').value=saved.compare||'';
+    seriesComparison=root.querySelector('#comparison').value;
+  }
+  function valueAt(sid,doses,t){
+    const {prev,prefs}=currentData;
+    if(modelIds.includes(sid))return exposure(sid==='caffeine'?[...prev.list,...doses]:doses,sid,t,prefs.half);
+    if(reference[sid])return interpolate(referencePoints(sid,doses),t);
+    return amountAt(doses,sid,t);
+  }
+  const units=sid=>reference[sid]?.unit||supplements[sid].unit;
+  function exportSeries(){
+    const {list,other,shownIds}=currentData;
+    const rows=[['Date','Clock','Minute','Supplement','Selection','Curve','Study dose','Unit','Value']];
+    const times=[...new Set([...sampleMinutes,cursor,sleepAt,...[...list,...(other||[])].map(x=>x.minute)])].sort((a,b)=>a-b);
+    for(const sid of shownIds)for(const t of times)for(const group of [list,...(other?[other]:[])])
+      rows.push([dayId,time(t),t,supplements[sid].name,group===list?basis.value:seriesComparison,reference[sid]?'Study':modelIds.includes(sid)?'Model':'Intake',refDose[sid],units(sid),valueAt(sid,group,t)]);
+    csv('kinetics-'+dayId,rows);
+  }
   function curvesFor(doses, id, prefs, carry, kind, compare = false) {
     let points;
     if (kind === 'model')
@@ -276,13 +297,7 @@ export function setupGraphs(root, getData) {
         exposure(id === 'caffeine' ? [...carry, ...doses] : doses, id, t, prefs.half),
       ]);
     if (kind === 'reference') points = referencePoints(id, doses);
-    if (kind === 'intake')
-      points = stepPoints(
-        doses,
-        id,
-        prefs.normalized && mode === 'intake',
-        compare ? doses : currentData.planned,
-      );
+    if (kind === 'intake') points = stepPoints(doses, id, false);
     return { id, kind, points, compare };
   }
   function updateCursor() {
@@ -297,65 +312,35 @@ export function setupGraphs(root, getData) {
       marker.setAttribute('x1', position);
       marker.setAttribute('x2', position);
     }
-    const {shownIds, fallback} = currentData;
+    const {shownIds} = currentData;
     root.querySelector('#follow-now').hidden = followNow || currentData.now < START || currentData.now > BED;
-    for (const label of area.querySelectorAll('[data-amount-at]')) {
-      const sid = label.dataset.amountAt;
-      label.textContent = quantity(amountAt(list,sid,cursor),sid) +
-        (other ? ' / ' + quantity(amountAt(other,sid,cursor),sid) : '');
+    for(const sid of shownIds){
+      const main=valueAt(sid,list,cursor),compare=other?valueAt(sid,other,cursor):null;
+      const read=v=>v==null?'Outside study window · '+units(sid):(reference[sid]||modelIds.includes(sid)?'≈ ':'')+number(v)+' '+units(sid);
+      const delta=main==null||compare==null?'':' · Δ '+number(main-compare)+' '+units(sid);
+      area.querySelector('[data-read="'+sid+'"]').textContent=time(cursor)+' · '+read(main)+(other?' / '+read(compare)+delta:'');
+      const doses=area.querySelector('[data-split="'+sid+'"]');
+      if(doses)doses.innerHTML=(sid==='caffeine'?[...prev.list,...list]:list).filter(x=>x.supplement===sid).map(d=>`<div>${d.minute<0?'Previous day':time(d.minute)} · ${quantity(d.amount,sid)} → ≈ ${number(exposure([d],sid,cursor,prefs.half))} mg</div>`).join('');
     }
-    const describe = (doses, isComparison) => {
-      const minutes = doses.filter((dose) => shownIds.includes(dose.supplement) && dose.minute <= cursor);
-      const latest = minutes.at(-1)?.minute;
-      const doseText =
-        latest === undefined
-          ? 'No earlier dose in view'
-          : `${time(latest)} · ${minutes
-              .filter((dose) => dose.minute === latest)
-              .map(
-                (dose) =>
-                  `${supplements[dose.supplement].name} ${quantity(dose.amount, dose.supplement)}`,
-              )
-              .join(', ')}`;
-      const values = fallback ? [] : shownIds
-        .map((id) => {
-          if (mode !== 'intake' && modelIds.includes(id))
-            return `${supplements[id].name} ${number(exposure(id === 'caffeine' ? [...prev.list, ...doses] : doses, id, cursor, prefs.half))} mg`;
-          if (mode === 'profiles' && reference[id]) {
-            const estimate = interpolate(referencePoints(id, doses), cursor);
-            return estimate === null
-              ? ''
-              : `${supplements[id].name} ≈${number(estimate)} ${reference[id].unit} (study)`;
-          }
-          if (mode === 'combined') return '';
-          const amount = amountAt(doses, id, cursor);
-          const planned = total(isComparison ? doses : currentData.planned, id);
-          return `${supplements[id].name} ${mode === 'intake' && prefs.normalized ? (planned ? `${number((100 * amount) / planned)}%` : 'unscheduled') : quantity(amount, id)}`;
-        })
-        .filter(Boolean);
-      const prefix = isComparison ? '<strong>Comparison · </strong>' : '';
-      if (fallback && latest === undefined && !doses.some(d=>shownIds.includes(d.supplement))) return '';
-      return `<p>${prefix}${doseText}</p>${values.length ? `<p class="muted">${mode === 'combined' ? 'Model · ' : ''}${values.join(' · ')}</p>` : ''}`;
-    };
-    root.querySelector('#cursor-values').innerHTML =
-      describe(list, false) + (other ? describe(other, true) : '');
+    selection(dayId,'kinetics',{ids:[...visible],cursor:followNow?null:cursor,basis:basis.value,compare:seriesComparison,night:overnight.checked});
   }
   function render() {
     tooltip.hidden = true;
-    const { list, prefs: settings, prev, now, comparison, wake, bed, planned } = getData(
+    const date=root.dataset.day;
+    if(dayId!==date)restoreDate(date);
+    const open=new Set([...area.querySelectorAll('details[open]')].map(d=>d.closest('.profile').dataset.profile));
+    const { list, prefs: settings, prev, now, comparison, wake, bed, planned, recent } = getData(
       seriesComparison,
       root.querySelector('#basis').value,
     );
-    // A logged extra can survive a schedule change with no denominator in the new plan.
-    const useUnits = mode === 'intake' && settings.normalized &&
-      list.some(d => visible.has(d.supplement) && !total(planned,d.supplement));
-    const prefs = useUnits ? {...settings, normalized:false} : settings;
+    const prefs = settings;
     sleepAt = bed;
     START = Math.min(wake, ...[...list, ...(comparison || [])].map((d) => d.minute));
     const allDoses = [...list, ...(comparison || [])];
     BED = Math.max(bed, START + 1, ...allDoses.map(d =>
-      d.minute + (mode !== 'intake' && modelIds.includes(d.supplement) && visible.has(d.supplement) ? 60 : 0)
+      d.minute + (modelIds.includes(d.supplement) && visible.has(d.supplement) ? 60 : 0)
     ));
+    if(overnight.checked)BED=Math.max(BED,wake+1440,...allDoses.filter(d=>visible.has(d.supplement)&&reference[d.supplement]).map(d=>d.minute+reference[d.supplement].points.at(-1)[0]*60));
     sampleMinutes = Array.from({ length: Math.ceil((BED - START) / 3) }, (_, i) => START + i * 3).concat(
       BED,
     );
@@ -372,10 +357,6 @@ export function setupGraphs(root, getData) {
     root.querySelector('#basis-note').hidden = root.querySelector('#basis').value === 'logged';
     const other = comparison;
     const note = root.querySelector('#basis-note');
-    if (useUnits) {
-      note.textContent = 'Showing amounts because a logged dose has no target in the current plan.';
-      note.hidden = false;
-    }
     if (other) {
       const tag = document.createElement('span');
       tag.className = 'comparison-label';
@@ -385,12 +366,11 @@ export function setupGraphs(root, getData) {
     }
     const activeIds = ids.filter(sid => visible.has(sid) && (
       allDoses.some(d=>d.supplement===sid && d.amount>0) ||
-      (mode !== 'intake' && sid === 'caffeine' && prev.list.some(d=>d.amount>0))
+      (sid === 'caffeine' && prev.list.some(d=>d.amount>0))
     ));
     const modeled = modelIds.filter(sid => activeIds.includes(sid));
-    const fallback = mode === 'combined' && !modeled.length && activeIds.length > 0;
-    const shownIds = mode === 'combined' && !fallback ? modeled : activeIds;
-    currentData = { list, prefs, prev, other, planned, now, shownIds, fallback };
+    const shownIds = activeIds;
+    currentData = {list, prefs, prev, other, planned, now, shownIds};
     const width = area.clientWidth || 350;
     const meta = { width, now, doses: list };
     const polysets = (sid, kind) => [
@@ -427,37 +407,22 @@ export function setupGraphs(root, getData) {
         )
         .join('')}</div>`;
     const hiddenItems = allDoses.some(d=>!visible.has(d.supplement)) ||
-      (mode !== 'intake' && prev.list.length && !visible.has('caffeine'));
-    const hiddenModels = mode === 'combined' && (allDoses.some(d=>modelIds.includes(d.supplement) && !visible.has(d.supplement)) ||
-      (prev.list.length && !visible.has('caffeine')));
+      (prev.list.length && !visible.has('caffeine'));
     const restore = '<button class="text" data-restore-series>Show all supplements</button>';
     const fullPlan = root.querySelector('#basis').value !== 'plan' && planned.some(d=>
-      visible.has(d.supplement) && (!fallback || modelIds.includes(d.supplement))) ?
+      visible.has(d.supplement)) ?
       '<button class="text" data-view-plan>View full plan</button>' : '';
     if (!shownIds.length) {
       const hidden = !visible.size || hiddenItems;
       area.innerHTML = `<div class="caption chart-empty">${hidden ? 'The current filters hide all available doses.' : 'No doses in this view yet.'}
         ${hidden ? restore : fullPlan}</div>`;
-    } else if (fallback) {
-      const note = hiddenModels ? 'Exposure filters hide caffeine or L-theanine.' :
-        'No caffeine or L-theanine in this view. Steps show cumulative intake at the selected time.';
-      area.innerHTML = `<div class="intake-intro"><h2>Intake by time</h2><p class="caption">${note}</p>${hiddenModels ? restore : fullPlan}</div>
-        ${intakeRows(shownIds, meta, other)}`;
-    } else if (mode === 'combined') {
-      const lines = modeled.flatMap(sid => polysets(sid, 'model')).filter(line => line.points.some(p=>p[1]>0));
-      const comparisonOnly = other && !lines.some(l=>!l.compare);
-      if (comparisonOnly) note.firstElementChild.textContent += ' · Exposure from comparison only';
-      area.innerHTML = `<p class="chart-unit">Dose-equivalent mg</p>${chart({ ...meta, curves: lines, max: roundMax(lines, capBand), unit: 'dose-equivalent mg', title: 'Combined exposure', band: capBand })}`;
-    } else if (mode === 'intake' && prefs.normalized) {
-      const lines = shownIds.flatMap((sid) => polysets(sid, 'intake'));
-      area.innerHTML = `<p class="chart-unit">% of intake</p>${chart({ ...meta, curves: lines, max: Math.max(100, ...lines.flatMap((l) => l.points.map((p) => p[1]))), unit: 'percent of intake', title: 'Normalized cumulative intake' })}`;
     } else {
       area.innerHTML =
         shownIds.map((sid) => {
             const kind =
-              mode === 'profiles' && modelIds.includes(sid)
+              modelIds.includes(sid)
                 ? 'model'
-                : mode === 'profiles' && reference[sid]
+                : reference[sid]
                   ? 'reference'
                   : 'intake';
             const lines = polysets(sid, kind);
@@ -477,37 +442,36 @@ export function setupGraphs(root, getData) {
             const note =
               kind === 'reference'
                 ? `${ref.caption} <a href="${ref.link}">Study figure</a>${ref.more ? ` · <a href="${ref.more}">Related research</a>` : ''}`
-                : mode === 'profiles'
-                  ? profileNotes[sid]
-                  : '';
-            const noDose = !total(list, sid) ? '<p class="caption">No dose in the primary selection.</p>' : '';
-            return `<section class="profile"><div class="chart-title"><h2>${supplements[sid].name}</h2><small>${unit}</small></div>
+                : profileNotes[sid] || '';
+            const noDose = !total(list,sid)&&sid==='caffeine'&&prev.list.length?'<p class="caption">Carryover only · '+prev.label+'</p>':!total(list, sid) ? '<p class="caption">No dose in the primary selection.</p>' : '';
+            const heading=ref ? 'Study · '+refDose[sid] : kind==='model'?'Model · mg':'Intake · '+supplements[sid].unit;
+            const stamps=list.filter(x=>x.supplement===sid).map(x=>`<button class="text" data-jump="${x.minute}">${x.logged?'● ':'○ '}${quantity(x.amount,sid)} at ${time(x.minute)}</button>`).join('');
+            const peak=kind==='model'?lines[0].points.reduce((a,b)=>b[1]>a[1]?b:a):null;
+            const info=ref?`<p>Study values · ${ref.unit} · approximate figure readings from a single dose. Times start at the first dose shown.</p><table class="study-table"><thead><tr><th>Hours</th><th>${ref.unit}</th></tr></thead><tbody>${ref.points.map(([h,v])=>`<tr><td>+${h}</td><td>${number(v)}</td></tr>`).join('')}</tbody></table>`:kind==='model'?`<div class="dose-split" data-split="${sid}"></div>`:'';
+            const solo=visible.size===1?'All profiles':'Focus';
+            return `<section class="profile" data-profile="${sid}" style="--series:${seriesColor(sid)}"><div class="chart-title"><h2>${supplements[sid].name}</h2><small>${heading}</small></div>
+            <div class="profile-value" data-read="${sid}"></div>
+            ${stamps?'<div class="stamp">'+stamps+'</div>':''}
           ${chart({ ...meta, curves: lines, max, unit, title: supplements[sid].name, compact: true, band: kind === 'model' && sid === 'caffeine' ? capBand : null })}
-          ${noDose}${note ? `<details><summary>${kind === 'reference' ? 'Study details' : 'About this track'}</summary><p class="caption">${note}</p></details>` : ''}</section>`;
+          <div class="k-tools"><small>${peak&&peak[1]>0?'Highest shown · '+number(peak[1])+' mg at '+time(peak[0]):ref?'Study only · '+ref.unit:'Cumulative dose'}</small><button class="text" data-solo="${sid}" aria-label="${solo} · ${supplements[sid].name}">${solo}</button></div>
+          ${noDose}${note ? `<details ${open.has(sid)?'open':''}><summary>${kind === 'reference' ? 'Study details' : sid==='b'?'Capsule contents & research':'About this track'}</summary>${info}<p class="caption">${note} ${extraStudy[sid]||''}</p>${sid==='b'?capsule(total(list,sid)):''}${recordTrail(recent,sid)}</details>` : ''}</section>`;
           })
           .join('') || '<p class="caption">Choose a supplement to display a graph.</p>';
     }
-    const plotLegend = root.querySelector('#plot-legend');
-    const shown = mode === 'combined' ? modeled : mode === 'intake' && prefs.normalized ? shownIds : [];
+    root.querySelector('.k-tools').hidden=!shownIds.length;
     root.querySelector('#chart-reader').hidden = !shownIds.length;
     root.querySelector('#chart-key').hidden = !shownIds.length;
     root.querySelector('#bed-summary').hidden = !modeled.includes('caffeine');
-    root.querySelector('#dose-tracks').hidden = !shownIds.length || fallback;
-    plotLegend.hidden = !shown.length;
-    plotLegend.innerHTML = shown
-      .map(
-        (sid) =>
-          `<span><i class="swatch" style="--series:${seriesColor(sid)}"></i>${supplements[sid].name}</span>`,
-      )
-      .join('');
+    root.querySelector('#dose-tracks').hidden = !shownIds.length;
     root.querySelector('#dose-tracks-body').innerHTML = administration();
     const keys = [];
-    if (mode !== 'intake' && modeled.length) keys.push(['model', 'Model'], ['peak', 'Peak']);
-    if (mode === 'profiles' && shownIds.some(sid=>reference[sid])) keys.push(['reference', 'Study']);
-    if (fallback || mode === 'intake' || (mode === 'profiles' && shownIds.some(sid=>profileNotes[sid]))) keys.push(['intake', 'Intake']);
+    if (modeled.length) keys.push(['model', 'Model']);
+    if (modeled.length || shownIds.some(sid=>reference[sid]))keys.push(['peak','Peak']);
+    if (shownIds.some(sid=>reference[sid])) keys.push(['reference', 'Study']);
+    if (shownIds.some(sid=>!modelIds.includes(sid)&&!reference[sid])) keys.push(['intake', 'Intake']);
     keys.push(['dose', 'Dose'], ['bed', 'Bedtime']);
     if (now >= START && now <= BED) keys.push(['now', 'Now']);
-    if (capBand && mode !== 'intake') keys.push(['band', '2–9 h range']);
+    if (capBand) keys.push(['band', '2–9 h range']);
     if (other) keys.push(['compare', 'Comparison']);
     root.querySelector('#chart-key').innerHTML = keys
       .map(([key, label]) => `<span><i class="key-${key}"></i>${label}</span>`)
@@ -517,11 +481,23 @@ export function setupGraphs(root, getData) {
     const all = [...prev.list, ...list];
     root.querySelector('#bed-summary').textContent =
       `Bedtime caffeine · ~${bedtime(all, prefs.half).toFixed(1)} mg${prefs.sensitivity ? ` · ${number(bedtime(all, 2))}–${number(bedtime(all, 9))} mg across 2–9 h` : ''}${other ? ` · comparison ${bedtime([...prev.list, ...other], prefs.half).toFixed(1)} mg` : ''}.`;
-    for (const button of root.querySelectorAll('[data-mode]'))
-      button.setAttribute('aria-pressed', String(button.dataset.mode === mode));
     updateCursor();
   }
   root.addEventListener('click', (event) => {
+    const target=event.target.closest('button');
+    if(target?.hasAttribute('data-chart-csv'))return exportSeries();
+    if(target?.hasAttribute('data-at-bed')||target?.dataset.jump){
+      followNow=false;cursor=Number(target.dataset.jump??sleepAt);updateCursor();return;
+    }
+    if(target?.dataset.solo){
+      const sid=target.dataset.solo;
+      visible=new Set(visible.size===1?ids:[sid]);
+      for(const el of root.querySelectorAll('[data-series-toggle]'))el.checked=visible.has(el.dataset.seriesToggle);
+      render();
+      const focused=area.querySelector('[data-profile="'+sid+'"]');
+      focused?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});
+      return;
+    }
     if (event.target.closest('#follow-now')) {
       followNow = true;
       render();
@@ -532,17 +508,16 @@ export function setupGraphs(root, getData) {
       render();
       return;
     }
-    const button = event.target.closest('[data-mode],#show-all,[data-restore-series]');
+    const button = event.target.closest('#show-all,[data-restore-series]');
     if (!button) return;
-    if (button.dataset.mode) mode = button.dataset.mode;
-    else {
+    {
       visible = new Set(ids);
       for (const checkbox of root.querySelectorAll('[data-series-toggle]')) checkbox.checked = true;
     }
     render();
   });
   root.addEventListener('change', (event) => {
-    if (event.target.id === 'basis') render();
+    if (event.target.id === 'basis'||event.target===overnight) render();
     const id = event.target.dataset.seriesToggle;
     if (id) {
       if (event.target.checked) visible.add(id);
@@ -593,8 +568,6 @@ export function setupGraphs(root, getData) {
           return point == null ? '–' : number(point) + ' ' + reference[sid].unit + ' · study';
         }
         const current = amountAt(items, sid, cursor);
-        if (mode === 'intake' && prefs.normalized)
-          return total(base, sid) ? number((100 * current) / total(base, sid)) + '%' : '–';
         return quantity(current, sid);
       };
       lines.push(
@@ -627,13 +600,20 @@ export function setupGraphs(root, getData) {
   });
   let queued;
   area.addEventListener('pointermove', (event) => {
-    if (event.buttons !== 1 && event.pointerType !== 'mouse') return;
+    if(event.buttons!==1)return;
     if (!queued)
       requestAnimationFrame(() => {
         moveCursor(queued);
         queued = null;
       });
     queued = event;
+  });
+  area.addEventListener('keydown',event=>{
+    if(!event.target.matches('.chart'))return;
+    const step=event.shiftKey?30:5;
+    const t={ArrowLeft:cursor-step,ArrowRight:cursor+step,Home:START,End:BED}[event.key];
+    if(!Number.isFinite(t))return;
+    event.preventDefault();followNow=false;cursor=Math.max(START,Math.min(BED,t));updateCursor();
   });
   let lastWidth = 0;
   new ResizeObserver(() => {

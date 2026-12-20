@@ -211,3 +211,76 @@ body[data-page=home] #mast{padding-bottom:12px}
 #kinetics .intake-intro p {margin:4px 0 9px}
 #kinetics:has(.intake-mini) #chart-key {margin-bottom:0}
 #kinetics:has(.intake-mini) #chart-reader .section-title {min-height:40px}
+#timeline .log-history{margin-top:18px;padding:0 14px;width:100%;border-radius:16px}
+#hydration>h2{font-size:1.08rem;margin:17px 0 7px}
+#source-bars .h-source{padding:5px 0 9px}
+#source-bars .section-title{min-height:36px;margin:0}
+#source-bars .h-legend{margin:9px 0 4px;gap:5px 14px}
+#source-bars .h-key{font-size:.8rem}
+#kinetics .chart-title h2{font-size:1.04rem}
+#kinetics .chart-title small{font-size:.78rem}
+#kinetics .profile:first-child{margin-top:4px}
+#nutrition .food-profile {background:var(--surface);border-radius:18px;margin-top:10px;padding:10px 15px 6px;overflow-wrap:anywhere}
+#nutrition .food-profile summary{font-size:.87rem;color:var(--accent);font-weight:600;min-height:45px}
+#nutrition .food-profile details details summary{color:var(--ink)}
+#nutrition .food-profile .nline{font-size:.85rem;gap:6px}
+#nutrition .food-profile .nline strong{flex:none;font-size:.82rem}
+#nutrition .food-profile small,#nutrition .food-profile p{display:block;color:var(--muted);font-size:.8rem;line-height:1.44}
+#nutrition .profile-bits:not(:empty){display:flex;justify-content:space-between;padding:2px 0 10px;gap:6px;flex-wrap:wrap}
+#nutrition .profile-bits b{color:var(--ink);font-size:clamp(.8rem,3.7vw,1rem);font-weight:640}
+#nutrition .food-profile .nchip{margin:6px 0}
+#nutrition .meal-evidence{flex-wrap:wrap;overflow-wrap:anywhere}
+#kinetics .chart-title{justify-content:space-between;align-items:center}
+#kinetics .profile-value{font-size:.9rem;font-weight:650;color:var(--series);margin:4px 0;font-variant-numeric:tabular-nums}
+#kinetics .stamp,.record-trail{font-size:.8rem;line-height:1.5;color:var(--muted)}
+#kinetics .profile summary{min-height:44px}
+.record-trail{margin:12px 0}
+.record-trail div{display:flex;align-items:end;height:30px;gap:3px;margin:5px 0}
+.record-trail i{flex:1;border-radius:2px}
+.capsule{display:grid;grid-template-columns:1fr auto;gap:8px;font-size:.82rem}
+.capsule dd{margin:0;text-align:right}
+#nutrition #nt-total .diary-energy{display:grid;grid-template-columns:minmax(96px,42%) minmax(0,1fr);gap:0 16px}
+#nutrition #nt-total .diary-energy>small,#nutrition #nt-total .diary-energy>details{grid-column:1/-1}
+#nutrition #nt-total .food-profile{padding:0;margin:10px 0}
+#nutrition #nt-total .energy-count b{font-size:clamp(1.14rem,6vw,1.65rem)}
+#nutrition #nt-total .energy-count small{font-size:.68rem;max-width:70%}
+#nutrition #nt-total .energy-count small{max-width:78px;overflow-wrap:normal} #nutrition #nt-total .energy-count{max-width:100%}
+#nutrition .log-actions{display:grid;grid-template-columns:1.3fr 1fr .9fr;gap:7px}
+#nutrition .log-actions button{padding-inline:3px;font-size:.9rem}
+#nutrition .log-actions .nchip{font-size:.87rem}
+#nutrition .review-meta{font-size:.87rem;color:var(--muted);padding:7px 0;font-weight:550}
+#nutrition .portion-info select{min-width:0;width:100%;font-size:.9rem}
+#nutrition .portion-info details label{font-size:.86rem}
+#nutrition #nt-searchCount{display:block;margin:10px 0}
+#nutrition #nt-matches small{display:block}
+#nutrition .nmetric[hidden]{display:none}
+.week-trend{font-size:.78rem;font-variant-numeric:tabular-nums;margin:10px 0}
+.week-trend>div{display:grid;grid-template-columns:56px minmax(40px,1fr) auto;gap:8px;min-height:25px;align-items:center}
+.week-trend i,.week-trend b{display:block;border-radius:4px;height:7px;background:var(--line)}
+.week-trend b{background:var(--aqua)}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+#kinetics .k-tools,#kinetics .stamp{display:flex;align-items:center;justify-content:space-between;gap:3px 8px;flex-wrap:wrap}
+#kinetics .k-tools small,#kinetics .stamp button{font-size:.8rem;color:var(--muted)}
+#kinetics .k-tools button,#kinetics .stamp button{font-size:.82rem;min-height:36px;padding:3px 0}
+#kinetics .stamp button{color:var(--series);font-size:.78rem;font-weight:530}
+#kinetics .profile{scroll-margin-top:15px}
+#kinetics .profile details p,.dose-split,.study-table{font-size:.84rem;line-height:1.55}
+.study-table{width:100%;text-align:left;font-variant-numeric:tabular-nums}
+.study-table td,.study-table th{padding-block:4px;border-bottom:1px solid var(--line)}
+.study-table td:last-child,.study-table th:last-child{text-align:right}
+#kinetics .chart text,.h-svg text{font-size:10.8px}
+.water-data{display:grid;grid-template-columns:1fr auto auto;gap:8px 14px;font-size:.85rem;line-height:1.4;font-variant-numeric:tabular-nums;text-align:right;color:var(--muted);padding:10px 0}
+.water-data>span:nth-child(3n+1),#h-readout span{text-align:left}
+.water-data b{font-weight:600;color:var(--ink)}
+#h-readout{display:contents}
+#h-readout small{grid-column:1/-1;text-align:left;font-size:.8rem}
+.water-nav,#water-days>div:not(.water-data){display:flex;align-items:center;justify-content:space-between;gap:6px;font-size:.84rem}
+#water-days>div:not(.water-data){padding:7px 0}
+#water-days span{overflow-wrap:anywhere}
+#water-days b{white-space:nowrap}
+#water-days h3{margin:18px 0 4px}
+#hydration .water-nav button{font-size:.86rem;min-height:42px}
+#hydration .water-key{min-height:36px;border-radius:8px;padding:2px 5px;background:none}
+#hydration .water-key[aria-pressed=true]{background:var(--accent-low);outline:1px solid var(--accent)}
+#hydration .water-key .h-key{font-size:.8rem}
+#hydration #h-plot .h-legend{gap:2px 4px;align-items:center}

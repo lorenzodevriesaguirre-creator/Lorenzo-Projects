@@ -1,5 +1,7 @@
+import {csv,selection,when} from './util.js?v=10';
+import {intakeSnapshot} from './hydration-plan.js?v=7e';
 import { logRecipe } from './meals.js?v=7e';
-import { nutritionView } from './nutrition.js?v=9';
+import { nutritionView } from './nutrition.js?v=10';
 import { localDay, nightEnd, loggedMinute } from './adaptive.js?v=7e';
 import { routineEditor, saveRoutine, moveForm, volume } from './routine-ui.js?v=7e';
 import { notificationSettings, setupPhone } from './notifications.js?v=7e';
@@ -22,7 +24,7 @@ import {
   sources,
 } from './data.js?v=7e';
 import { carryMarkup, renderCarry, setupCarry } from './carry.js?v=7e';
-import { graphMarkup, setupGraphs } from './graphs.js?v=9';
+import { graphMarkup, setupGraphs } from './graphs.js?v=10';
 import {
   activities,
   foodTotal,
@@ -31,7 +33,7 @@ import {
   periodTime,
   hydrationPrefs,
 } from './hydration-plan.js?v=7e';
-import { chartReadout, drawHydration } from './hydration-chart.js?v=7e';
+import { chartReadout, drawHydration } from './hydration-chart.js?v=10';
 import {
   preferences,
   referencesMarkup,
@@ -72,7 +74,7 @@ const titles = {
   settings: 'Settings',
 };
 const pages = Object.keys(titles);
-const panels = { kinetics: 'Kinetics', hydration: 'Hydration', history: 'History' };
+const panels = { kinetics: 'Kinetics', hydration: 'Water' };
 const detailed = { carry: 'School carry' };
 const pretty = (date, options) => date.toLocaleDateString('en-US', options);
 const shortDate = (date) => pretty(date, { month: 'short', day: 'numeric' });
@@ -118,11 +120,12 @@ let undoPlan;
 let { d: day, record } = today(state, session.date);
 let water = waterPlan(state, day, record, now, nowMin);
 let active = 'home',
-  panel = 'kinetics',
+  panel = selection(key,'page').panel==='hydration'?'hydration':'kinetics',
   weekOffset = 0,
   selected = session.date,
-  waterMode = 'distribution',
-  waterCursor = null;
+  
+  waterCursor = selection(key,'water').cursor??null,
+  waterFocus=selection(key,'water').focus||'';
 let toastTimer;
 function toast(message, undo) {
   const toast = $('toast');
@@ -211,9 +214,13 @@ const carryList = () => entries(schedule(day)).filter((x) => x.carry);
 $('carry').innerHTML = `<div id="school-kit">${carryMarkup()}</div><div id="trip-kit" hidden></div>`;
 $('kinetics').innerHTML = graphMarkup();
 const paint = setupCarry($('carry'), () => ({ list: carryList(), prefs }));
-const renderGraphs = setupGraphs($('kinetics'), (comparison, basis) => ({
+const updateGraphs = setupGraphs($('kinetics'), (comparison, basis) => ({
   list: basis === 'plan' ? entries(schedule(day)) : forecast(day, nowMin, basis === 'logged'),
   planned: entries(schedule(day)),
+  recent: Array.from({length:28}, (_,i)=>{
+    const date=shift(session.date,i-27), record=state.days[dayKey(date)];
+    return {date:shortDate(date), doses:record?taken(record):[]};
+  }),
   wake: water.routine.wake,
   bed: day.bed,
   prefs,
@@ -222,6 +229,7 @@ const renderGraphs = setupGraphs($('kinetics'), (comparison, basis) => ({
   id: planId(day),
   comparison: scenario(comparison) ? entries(plan(comparison, day)) : null,
 }));
+function renderGraphs(){$('kinetics').dataset.day=key;updateGraphs()}
 $('nav').innerHTML = pages
   .filter((page) => !['carry', 'settings'].includes(page))
   .map((page) => `<button data-go="${page}">${icon(page, 23)}${titles[page]}</button>`)
@@ -231,6 +239,10 @@ $('analysis-tabs').innerHTML = Object.entries(panels)
   .join('');
 function header() {
   const home = active === 'home';
+  if (active === 'analytics' && panel === 'history') {
+    $('mast').innerHTML = `<div class="subhead"><div class="back-heading"><button data-go="timeline" aria-label="Back to timeline">${icon('back',22)}</button><h1>Past logs</h1></div><button class="text" data-action="today">Today</button></div>`;
+    return;
+  }
   const title = active === 'carry' && day.vacation ? 'Travel kit' : detailed[active] || titles[active];
   const scheduleName = scenario(planId(day)).name;
   const scenarioButton = `<button class="scenario" data-action="scenario" aria-haspopup="dialog"><i></i>${scheduleName === 'Sunday' ? 'Sunday plan' : scheduleName}${icon('down', 16)}</button>`;
@@ -597,6 +609,7 @@ function timeline() {
     <div class="flow" id="earlier-list" ${expanded ? '' : 'hidden'}>${earlier.map((g) => agendaStop(g, next)).join('')}</div>
     <div class="flow" id="upcoming">${later.map((g) => agendaStop(g, next)).join('')}</div>
     ${!later.length ? `<p class="day-end">${groups.length ? 'Nothing else scheduled today.' : 'No scheduled entries today.'}</p>` : ''}
+    <button class="agenda surface log-history" data-go="history">${icon('calendar')}<span>Past logs & weekly totals</span>${icon('next',16)}</button>
     <div class="surface group day-tools" ${timelineFilter === 'meal' ? 'hidden' : ''}>
       ${timelineFilter === 'water' ? `<button class="agenda" data-go="hydration">${icon('water')}<span>Hydration details</span>${icon('next', 16)}</button>` : showDoses ? totals(day) : ''}
       ${showDoses && otherDoses(day).length ? '<button data-action="other-dose" class="text">Log an unplanned supplement</button>' : ''}
@@ -676,22 +689,37 @@ function editMeal(id) {
 function waterUI() {
   $('hydration').innerHTML =
     `<div class="section-title water-head"><div id="water-summary"></div><button class="square" data-expand="hydration" aria-label="Expand chart"></button></div>
-    <div class="segment h-modes">${Object.entries({
-      distribution: 'Distribution',
-      cumulative: 'Cumulative',
-      breakdown: 'Sources',
-    })
-      .map(([id, name]) => `<button data-hmode="${id}">${name}</button>`)
-      .join('')}</div>
+    <h2>Cumulative water intake</h2>
     <div id="h-plot"></div>
-    <div id="h-cursor-panel"><div class="section-title"><label for="h-cursor">Chart time</label><output id="h-time"></output></div>
-    <input type="range" id="h-cursor"><p class="caption" id="h-readout"></p></div>
-    <div id="quick"></div>
+    <div id="h-cursor-panel"><div class="section-title"><label for="h-cursor">Chart time</label><button id="water-live" class="text">Now</button><output id="h-time"></output></div>
+    <input type="range" id="h-cursor"><div class="water-data"><span></span><span>Logged</span><span>Projected</span><div id="h-readout"></div></div>
+    <div class="water-nav"><button id="earlier-event" class="text">‹ Previous log</button><button id="later-event" class="text">Next log ›</button></div></div>
+    <div id="quick"></div><h2>Water sources</h2><div id="source-bars"></div>
+    <details><summary>Water history & totals</summary><div id="water-days"></div><button id="water-export" class="text">Export water CSV</button></details>
     <details id="logs"><summary>Drinks & meals</summary><div id="water-sources"></div><div id="drink-list"></div><div id="meal-list"></div></details>
     <details><summary>Drinking periods</summary><div id="h-periods"></div></details>
     <details><summary>Timing & training</summary><div id="advice"></div></details>
     <details><summary>Sleep & energy</summary><div id="feedback"></div></details>
     ${referencesMarkup()}`;
+  $('water-live').onclick=()=>{waterCursor=null;readWater()};
+  for(const [id,sign] of [['earlier-event',-1],['later-event',1]])$(id).onclick=()=>{
+    const next=waterEvent(sign);
+    if(next!=null){waterCursor=next;readWater()}
+  };
+  $('water-export').onclick=()=>{
+    const times=new Set([water.wake,water.bedtime,+$('h-cursor').value,...water.water.flatMap(x=>[x.at,x.to]),...water.meals.map(m=>m.at),...waterEvents()]);
+    const rows=[['Date','Clock','Minute','Logged plain ml','Projected plain ml','Logged with meals ml','Projected with meals ml','Logged milk ml','Logged solid food ml','Partial logged moisture']];
+    for(const t of [...times].filter(Number.isFinite).sort((a,b)=>a-b)){
+      const v=intakeSnapshot(water,water.record,t),meals=Object.values(record.meals).filter(x=>x.at<=t);
+      const milk=meals.reduce((a,m)=>a+m.milk,0);
+      rows.push([key,when(t),t,v.recorded,v.planned,v.loggedCombined,v.estimated,milk,foodTotal(meals)-milk,meals.some(m=>m.unknown)]);
+    }
+    csv('water-'+key,rows);
+  };
+  $('h-plot').onclick=e=>{
+    const line=e.target.closest('[data-water-line]')?.dataset.waterLine;
+    if(line){waterFocus=waterFocus===line?'':line;plotWater();$('h-plot').querySelector('[data-water-line="'+line+'"]').focus({preventScroll:true})}
+  };
   let release;
   const tip = document.createElement('div');
   tip.className = 'floating-readout';
@@ -704,9 +732,10 @@ function waterUI() {
     const bounds = svg.getBoundingClientRect(),
       x = ((e.clientX - bounds.left) * svg.dataset.view) / bounds.width;
     const frac = (x - svg.dataset.left) / (svg.dataset.right - svg.dataset.left);
-    waterCursor = Math.round(water.wake + frac * (water.bedtime - water.wake));
+    waterCursor = Math.round(water.wake + Math.max(0,Math.min(1,frac)) * (water.bedtime - water.wake));
     readWater();
-    tip.innerHTML = time(waterCursor) + '<br>' + $('h-readout').innerHTML;
+    const v=intakeSnapshot(water,record,waterCursor);
+    tip.textContent=when(waterCursor)+' · '+ml(v.recorded)+' logged · '+ml(v.loggedCombined)+' with meals';
     tip.hidden = false;
     tip.style.left =
       Math.max(10, Math.min(innerWidth - tip.offsetWidth - 10, e.clientX - tip.offsetWidth / 2)) + 'px';
@@ -731,6 +760,13 @@ function waterUI() {
   }).observe($('h-plot'));
 }
 waterUI();
+function waterEvents(){
+  return [...new Set([...record.water,...Object.values(record.meals)].map(x=>x.at))].filter(t=>t>=water.wake&&t<=water.bedtime).sort((a,b)=>a-b);
+}
+function waterEvent(sign){
+  const t=+$('h-cursor').value,events=waterEvents();
+  return (sign<0?events.reverse():events).find(x=>(x-t)*sign>0);
+}
 function readWater() {
   const { wake, bedtime } = water;
   const cursor = Math.max(wake, Math.min(bedtime, waterCursor ?? nowMin));
@@ -739,8 +775,12 @@ function readWater() {
   slider.max = bedtime;
   slider.value = cursor;
   slider.setAttribute('aria-valuetext', time(cursor));
-  $('h-time').textContent = time(cursor);
-  $('h-readout').innerHTML = chartReadout(waterMode, water, water.record, cursor);
+  $('h-time').textContent = when(cursor);
+  $('water-live').hidden=waterCursor==null;
+  $('earlier-event').disabled=waterEvent(-1)==null;
+  $('later-event').disabled=waterEvent(1)==null;
+  selection(key,'water',{cursor:waterCursor,focus:waterFocus});
+  $('h-readout').innerHTML = chartReadout('cumulative', water, water.record, cursor);
   const line = $('h-cursor-line');
   if (line) {
     const { left, right } = line.closest('svg').dataset;
@@ -750,10 +790,20 @@ function readWater() {
   }
 }
 function plotWater() {
-  $('h-plot').innerHTML = drawHydration(waterMode, water, water.record, $('h-plot').clientWidth);
-  $('h-cursor-panel').hidden = waterMode === 'breakdown';
-  if (waterMode !== 'breakdown') readWater();
-  for (const b of all('[data-hmode]')) b.setAttribute('aria-pressed', b.dataset.hmode === waterMode);
+  $('h-plot').innerHTML = drawHydration('cumulative', water, water.record, $('h-plot').clientWidth,waterFocus);
+  $('source-bars').innerHTML = drawHydration('breakdown', water, water.record);
+  const days=Array.from({length:7},(_,i)=>{
+    const date=shift(session.date,i-6),r=state.hdays[dayKey(date)];
+    const meals=Object.values(r?.meals||{});
+    return `<span>${shortDate(date)}</span><b>${r?.water?.length?ml(waterTotal(r.water)):'—'}</b><b>${meals.length?ml(foodTotal(meals))+(meals.some(x=>x.unknown)?'*':''):'—'}</b>`;
+  }).join('');
+  const meals=Object.values(record.meals).sort((a,b)=>a.at-b.at);
+  const periods=water.remaining.map(x=>`<div><span>${periodTime(x)}${x.kind==='as-needed'?' · optional':''}</span><b>${ml(x.ml)}</b></div>`).join('');
+  $('water-days').innerHTML=`<div class="water-data"><span>Date</span><span>Plain</span><span>Meals</span>${days}</div><small>— No log · * Partial</small>
+    ${meals.length?'<h3>Logged meals</h3>'+meals.map(m=>`<div><span>${when(m.at)} · ${escape(m.recipe?.name||'Meal')}</span><b>${ml(foodTotal([m]))}${m.unknown?'*':''}</b></div>`).join(''):''}
+    <h3>Remaining water</h3>${periods||'<p>No more planned drinks.</p>'}`;
+
+  readWater();
 }
 function hydration() {
   const food = foodTotal(water.meals);
@@ -928,8 +978,16 @@ function draw() {
     }
   }
   if (active === 'analytics') {
+    $('history').hidden = panel !== 'history';
+    $('analysis-tabs').hidden = panel === 'history';
     for (const id in panels) $(id).hidden = panel !== id;
-    for (const b of all('#analysis-tabs button')) b.setAttribute('aria-pressed', b.dataset.go === panel);
+    if(panel!=='history')selection(key,'page',{panel});
+    for (const b of all('#analysis-tabs button')){
+      b.setAttribute('aria-pressed', b.dataset.go===panel);
+      b.setAttribute('aria-controls',b.dataset.go);
+      $(b.dataset.go).setAttribute('aria-label',panels[b.dataset.go]);
+      $(b.dataset.go).setAttribute('role','region');
+    }
     if (panel === 'kinetics') renderGraphs();
     if (panel === 'hydration') hydration();
     if (panel === 'history') historyView();
@@ -942,8 +1000,9 @@ function draw() {
 function go(route, at, filter) {
   const full = document.querySelector('.expanded');
   if (full) expand(full.id);
-  if (active === 'analytics' && panel === 'hydration' && route !== 'hydration' && route !== 'analytics') waterCursor = null;
-  if (Object.hasOwn(panels, route)) {
+
+  if (route === 'analytics' && panel === 'history') panel='kinetics';
+  if (route === 'history' || Object.hasOwn(panels, route)) {
     panel = route;
     route = 'analytics';
   }
@@ -1384,11 +1443,6 @@ document.addEventListener('click', (event) => {
   if (a.drink) return editDrink(a.date, a.drink, +a.index);
   if (a.addPast) return editDrink(a.addPast);
   if (a.day) return selectDate(parseDate(a.day));
-  if (a.hmode) {
-    waterMode = a.hmode;
-    plotWater();
-    return;
-  }
   if (a.expand) return expand(a.expand);
   if (a.themeChoice) {
     options.theme = a.themeChoice;
@@ -1604,7 +1658,7 @@ function tick() {
     nutrition.reset();
     selected = session.date;
     weekOffset = 0;
-    waterCursor = null;
+    waterCursor = null;waterFocus='';panel='kinetics';selection(key,'page',{panel});
     timelineFilter = 'all';
     $('toast').replaceChildren();
     $('sheet').close();
@@ -1666,12 +1720,15 @@ document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && full) expand(full.id);
 });
 let start;
-$('analysis-tabs').addEventListener('touchstart', (e) => (start = e.touches[0].clientX), {
+$('analysis-tabs').addEventListener('touchstart', (e) => (start = e.touches.length===1?e.touches[0]:null), {
   passive: true,
 });
 $('analysis-tabs').addEventListener('touchend', (e) => {
-  const dx = e.changedTouches[0].clientX - start;
-  if (Math.abs(dx) > 45) go(Object.keys(panels)[Object.keys(panels).indexOf(panel) + Math.sign(-dx)]);
+  if(!start)return;
+  const dx=e.changedTouches[0].clientX-start.clientX,dy=e.changedTouches[0].clientY-start.clientY;
+  start=null;
+  const target=Object.keys(panels)[Object.keys(panels).indexOf(panel)+Math.sign(-dx)];
+  if(target&&Math.abs(dx)>Math.max(45,Math.abs(dy)*1.25))go(target);
 });
 save();
 go('home');
@@ -1710,7 +1767,7 @@ if ('serviceWorker' in navigator) {
     history.replaceState(null, '', '/');
   }
   navigator.serviceWorker
-    .register('./sw.js?v=9', { updateViaCache: 'none' })
+    .register('./sw.js?v=10', { updateViaCache: 'none' })
     .then(() => {
       navigator.serviceWorker.ready.then(() => ($('offline').textContent = 'Offline access ready'));
     })

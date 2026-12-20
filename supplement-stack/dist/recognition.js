@@ -1,8 +1,11 @@
+import {gtin,badPanel} from './label.js?v=10';
+import {matches as findMatches} from './composition.js?v=10';
+export {parseLabel} from './label.js?v=10';
 import { food, round } from './meals.js?v=7e';
 import { pantry } from './pantry.js?v=7e';
 
 import { japaneseFoods } from './japan.js';
-import { japaneseItem } from './meal-review.js?v=7e';
+import { japaneseItem } from './meal-review.js?v=10';
 
 // Used only to give manual and on-device searches some portion shortcuts.
 // Cloud estimates never use this parser.
@@ -126,12 +129,13 @@ export async function search(text) {
         words.every((word) => row.name.toLowerCase().includes(word)),
     )
     .map(([code]) => japaneseItem(code, 100));
-  return local.concat(
+  const ranked=await findMatches(query,20);
+  return ranked.concat(local,
     matches
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, 40)
       .map(([code, row]) => food(code, 100, null, row)),
-  );
+  ).filter((x,i,a)=>a.findIndex(y=>y.code===x.code)===i);
 }
 
 const labels = [
@@ -343,29 +347,6 @@ export async function barcode(canvas) {
   await img.decode();
   return (await new ZXing.BrowserMultiFormatReader().decodeFromImageElement(img)).getText();
 }
-export function parseLabel(text) {
-  const values = {};
-  const line = text.normalize('NFKC').replace(/(\d),(\d)/g, '$1.$2');
-  for (const [key, pattern] of Object.entries({
-    kcal: 'calories|熱量|エネルギー',
-    fat: 'total fat|脂質|^fat',
-    protein: 'protein|たんぱく質|タンパク質',
-    carbs: 'total carbohydrate[s]?|carbohydrate[s]?|炭水化物',
-    fiber: 'dietary fib(?:er|re)|食物繊維',
-    sat: 'saturated fat|飽和脂肪酸',
-    na: 'sodium|ナトリウム',
-    sugar: 'total sugars|糖類',
-    ca: 'calcium|カルシウム',
-  })) {
-    const match = line.match(new RegExp('(?:' + pattern + ')[ :：]*([0-9]+(?:\\.[0-9]+)?)', 'im'));
-    if (match) values[key] = +match[1];
-  }
-  const calories = line.match(/([\d.]+)\s*kcal/i),
-    salt = line.match(/食塩相当量\s*([\d.]+)\s*g/);
-  if (calories) values.kcal = +calories[1];
-  if (salt && values.na == null) values.na = round((+salt[1] * 1000) / 2.54);
-  return values;
-}
 export async function readLabel(canvas, lang) {
   if (!window.Tesseract) await script('tesseract.js@6.0.1/dist/tesseract.min.js');
   const worker = await Tesseract.createWorker(lang);
@@ -377,6 +358,7 @@ export async function readLabel(canvas, lang) {
 }
 let last = 0;
 export async function product(code) {
+  code=gtin(code);
   if (!/^(\d{8}|\d{12,14})$/.test(code)) throw Error('Enter a valid product number.');
   if (Date.now() - last < 1500) throw Error('Wait a moment before looking up another code.');
   last = Date.now();
@@ -414,17 +396,24 @@ export async function product(code) {
     b6: 'vitamin-b6',
     se: 'selenium',
     iodine: 'iodine',
+    cholesterol:'cholesterol', caffeine:'caffeine', cu:'copper', mn:'manganese', b1:'vitamin-b1',
+    b2:'vitamin-b2', b3:'vitamin-pp', b5:'pantothenic-acid', b7:'biotin', e:'vitamin-e',
+    k:'vitamin-k', cr:'chromium',mo:'molybdenum',choline:'choline',epa:'eicosapentaenoic-acid',dha:'docosahexaenoic-acid',
   })) {
     const v = p.nutriments[name + '_100g'];
-    if (Number.isFinite(v))
+    if (Number.isFinite(v) && v>=0)
       values[id] =
         v *
-        (['d', 'b12', 'se', 'iodine'].includes(id)
+        (['d','b12','se','iodine','b7','k','cr','mo'].includes(id)
           ? 1e6
-          : ['na', 'ca', 'mg', 'fe', 'potassium', 'p', 'zn', 'c', 'b6'].includes(id)
+          : ['na', 'ca', 'mg', 'fe', 'potassium', 'p', 'zn','c','b6','cholesterol','caffeine','cu','mn','b1','b2','b3','b5','e','choline','epa','dha'].includes(id)
             ? 1000
             : 1);
   }
+  const kj=p.nutriments['energy-kj_100g']??p.nutriments.energy_100g,salt=p.nutriments.salt_100g;
+  if(values.kcal==null&&Number.isFinite(kj))values.kcal=kj/4.184;
+  if(values.na==null&&Number.isFinite(salt))values.na=salt*1000/2.54;
+  if(badPanel(values))throw Error('Product data has conflicting units. Check the label.');
   if (!Object.keys(values).length) throw Error('No compatible data. Check the label.');
   return {
     barcode: code,

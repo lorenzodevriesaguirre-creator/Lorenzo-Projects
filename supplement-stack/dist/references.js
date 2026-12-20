@@ -45,6 +45,8 @@ const base = {
   iodine: ['Iodine', 'µg', 150],
   cr: ['Chromium', 'µg', 35],
   mo: ['Molybdenum', 'µg', 45],
+  cholesterol: ['Cholesterol', 'mg'],
+  caffeine: ['Food caffeine', 'mg'],
 };
 const amino = {
   his: 'Histidine',
