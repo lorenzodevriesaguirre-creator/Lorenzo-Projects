@@ -211,7 +211,6 @@ body[data-page=home] #mast{padding-bottom:12px}
 #kinetics .intake-intro p {margin:4px 0 9px}
 #kinetics:has(.intake-mini) #chart-key {margin-bottom:0}
 #kinetics:has(.intake-mini) #chart-reader .section-title {min-height:40px}
-#timeline .log-history{margin-top:18px;padding:0 14px;width:100%;border-radius:16px}
 #hydration>h2{font-size:1.08rem;margin:17px 0 7px}
 #source-bars .h-source{padding:5px 0 9px}
 #source-bars .section-title{min-height:36px;margin:0}

@@ -1,6 +1,6 @@
 import {csv} from './util.js?v=10';
 import {bases,badPanel,gtin} from './label.js?v=10';
-import {batch,compatible,fill,enrich,countMicro,sparse} from './composition.js?v=10';
+import {batch,compatible,fill,enrich,countMicro,matchIngredients} from './composition.js?v=12';
 import {labelledGrams} from './label.js?v=10';
 import { time, sources, supplements } from './data.js?v=7e';
 import { doses } from './store.js?v=7e';
@@ -36,10 +36,10 @@ import {
   product,
   readLabel,
   parseLabel,
-} from './recognition.js?v=10';
+} from './recognition.js?v=12';
 
 import { icon } from './visual.js?v=9';
-import { requestMeal, connected, planningEstimate, kcalRange, cleanLink } from './meal-review.js?v=10';
+import { requestMeal, connected, planningEstimate, kcalRange, cleanLink } from './meal-review.js?v=12';
 import { shift, cleanDate, parseDate } from './store.js?v=7e';
 import { dayKey } from './data.js?v=7e';
 const tabs = { meals: 'Diary', coverage: 'Nutrients' };
@@ -287,7 +287,7 @@ export function nutritionView(root, api) {
   const saved = () => (settings().saved ??= []);
   const plan = (slot) => plannedMeal(ctx().state, ctx().day, slot);
   const meal = (slot) => ctx().water.mealRows.find((m) => m.id === slot);
-  function edit(slot, recipe) {
+  async function edit(slot, recipe) {
     reset();
     extraId = 'extra' + crypto.randomUUID().replaceAll('-', '');
     id = slot || extraId;
@@ -299,6 +299,13 @@ export function nutritionView(root, api) {
     draft = structuredClone(
       recipe || old?.recipe || (old?.logged ? null : plan(id)) || { name: mealTitle(id), items: [] },
     );
+    // Recheck older unmatched entries on the editable copy only.
+    if(draft.items.some(x=>!x.code&&!x.match&&!x.noAutoMatch)){
+      const ticket=++revision;
+      const items=await matchIngredients(draft.items);
+      if(ticket!==revision)return;
+      draft.items=items;
+    }
     show(draft.items.length ? 'edit' : 'identify');
   }
   function planningView(items) {
@@ -600,7 +607,22 @@ export function nutritionView(root, api) {
     }).join('')}</div><details><summary>Nutrient profile · ${counts}/${micro.length} vitamins & minerals</summary>
     <p>Values for this portion. * Partial sum · ≈ matched estimate · — unavailable. Counts include reported zeros.</p>${summaries}</details>
     ${items.filter(x=>x.scanned?.length).map(x=>`<small>Read from photo · Check ${esc(x.scanned.map(labelKey).join(', '))} against the package.</small>`).join('')}
-    ${items.map((x,i)=>x.match?`<small>${esc(x.name)} · Estimates from ${esc(x.match.source)} ${cleanLink(x.match.url)?link(esc(x.match.url),'Source ↗'):''}</small>${btn('unmatch','Remove estimates',i,'nchip')}`:countMicro(x)<micro.length?`<small>Incomplete data for ${esc(x.name)}. Choose a matching food to fill missing values.</small>${btn('match','Find nutrient match',i,'nchip')}`:'').join('')}</section>`;
+    ${items.map((x,i)=>{
+      if(x.match){
+        const m=x.match;
+        const count=m.keys.filter(k=>micro.includes(k)).length;
+        const origin=m.method|| (m.code?'Selected match':'Ingredient estimate');
+        const detail=m.name?esc(m.name):esc(x.name);
+        return `<details class="match-info"><summary>${esc(origin)} · ${detail}</summary>
+          <small>${esc(x.name)} · ${count} vitamin and mineral estimates</small>
+          <small>${esc(m.source)} ${cleanLink(m.url)?link(esc(m.url),'Source ↗'):''}</small>
+          <p>${esc(m.keys.map(labelKey).join(', '))}</p>
+          ${btn('unmatch','Remove estimates',i,'nchip')}</details>`;
+      }
+      if(countMicro(x)===micro.length)return '';
+      const note=x.noAutoMatch?'Estimates removed':x.code?'Some nutrients are unavailable':'No close match';
+      return `<small>${note} · ${esc(x.name)}</small>${btn('match','Find nutrient match',i,'nchip')}`;
+    }).join('')}</section>`;
   }
   function totals() {
     const old = meal(id);
@@ -753,7 +775,7 @@ export function nutritionView(root, api) {
       <div id="nt-status" role="status">${esc(notice)}</div>
       ${btn('analyze', revise ? 'Update estimate' : 'Estimate meal', '', 'primary')}
       <details class="privacy"><summary>How meal analysis works</summary>
-        <p>Estimate and Update send this description, compressed photo and corrections through Cloudflare to Google Gemini. Google may review free-tier inputs and use them to improve products. Food lookup requests a web search via Tavily when available. Incomplete items may receive an additional ingredient check. Matches with food tables are estimates. Check the sources shown with the result.</p>
+        <p>Estimate and Update send this description, compressed photo and corrections through Cloudflare to Google Gemini. Google may review free-tier inputs and use them to improve products. Food lookup requests a web search via Tavily when available. Incomplete items may receive an additional ingredient check. Each ingredient is matched automatically. Missing values from similar foods are estimates. Removing an estimate keeps the original label values. Check the sources shown with the result.</p>
         ${link('https://ai.google.dev/gemini-api/terms', 'Gemini terms ↗')}</details>
       ${
         revise
@@ -1212,7 +1234,10 @@ export function nutritionView(root, api) {
         const recipe = library[arg];
         if (!recipe) return;
         if (view === 'pick') {
-          return submitItems(structuredClone(recipe));
+          const ticket=++revision,copy=structuredClone(recipe);
+          copy.items=await matchIngredients(copy.items);
+          if(ticket===revision)submitItems(copy);
+          return;
         }
         const clone = structuredClone(recipe);
         clone.original = false;
@@ -1367,6 +1392,7 @@ export function nutritionView(root, api) {
         const item=draft.items[arg];
         for(const k of item.match.keys)delete item.values[k];
         delete item.match;
+        item.noAutoMatch=true;
         return render();
       }
       case 'match': {
@@ -1392,6 +1418,7 @@ export function nutritionView(root, api) {
             return;
           }
           remember();
+          delete next.noAutoMatch;
           draft.items[matching]=next;
           matching=null;
           results=[];

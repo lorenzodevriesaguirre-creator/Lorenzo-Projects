@@ -5,7 +5,7 @@ import {japaneseFoods} from './japan.js';
 import {nutrients,vitamins,minerals} from './references.js?v=10';
 const micro = [...vitamins,...minerals];
 export const countMicro = item => micro.filter(k=>Number.isFinite(item.values?.[k])).length;
-export const sparse = item => !item.code && !item.match && countMicro(item)<12;
+export const sparse = item => !item.code && !item.match && !item.noAutoMatch && countMicro(item)<12;
 const norm = text => text.normalize('NFKC').toLowerCase()
   .replace(/\b(crisps|potato crisps)\b/g,'potato chips').replace(/\bchoc\b/g,'chocolate')
   .replace(/\byoghurt\b/g,'yogurt').replace(/\b(sweets|candies)\b/g,'candy')
@@ -16,6 +16,13 @@ const words = s => [...new Set(norm(s).split(' ').filter(x=>x && !['a','an','the
 const signature = a => a.slice().sort().join(' ');
 const aliases = new Map();
 for(const [id,phrases] of Object.entries({
+  '01006':'brie|brie cheese|ブリー|ブリーチーズ|ブリーチーズミニ',
+  '01007':'camembert|camembert cheese|カマンベール|カマンベールチーズ',
+  '01009':'cheddar|cheddar cheese|チェダーチーズ','01018':'edam|edam cheese',
+  '01019':'feta|feta cheese','01022':'gouda|gouda cheese',
+  '01004':'blue cheese','01017':'cream cheese','01040':'swiss cheese',
+  '2705722':'mozzarella|mozzarella cheese|モッツァレラチーズ','2705750':'ricotta|ricotta cheese',
+  '01033':'parmesan cheese|parmesan','01287':'lowfat greek yogurt|low fat greek yogurt',
   '09040':'banana|raw banana|バナナ','12061':'almond|raw almond|アーモンド','09421':'medjool dates',
   '19120':'milk chocolate|milk chocolate bar|ミルクチョコレート','19905':'dark chocolate','19904':'dark chocolate 70 85 cacao',
   '2707909':'chocolate chip cookie','2707945':'oatmeal cookie','2707946':'oatmeal raisin cookie',
@@ -31,6 +38,44 @@ for(const [id,phrases] of Object.entries({
   '2708162':'rice cake','01293':'whole milk greek yogurt','01256':'nonfat greek yogurt',
   '01129':'boiled egg|hard boiled egg','01128':'fried egg','05064':'roasted chicken breast'
 })) for(const phrase of phrases.split('|')) aliases.set(signature(words(phrase)),id);
+// Ignore serving language, but retain identity, preparation and dietary qualifiers.
+function foodTerms(name) {
+  const cleaned=name.normalize('NFKC').toLowerCase()
+    .replace(/^(?:i (?:ate|had)|i[’']ve (?:eaten|had))\s+/,'')
+    .replace(/\b(?:individual(?:ly)? wrapped|bite[ -]?sized?|snack[ -]?sized?|single[ -]?serve|fun[ -]?size)\b/g,' ')
+    .replace(/\b(?:\d+\s*[x×]\s*)?\d+(?:[.,]\d+)?\s*(?:kg|grams?|g|oz|ounces?|pcs?)\b/g,' ')
+    .replace(/\b\d+\s*(?:x|×|pack|count|ct|pieces?|servings?|portions?|wedges?|wheels?)\b/g,' ')
+    .replace(/^\s*\d+\s+(?!%)/,'')
+    .replace(/\b(?:mini(?:ature)?s?|small|individual|wrapped|packet|pack|multipack|single|packaged|organic|portions?|pieces?|servings?)\b/g,' ')
+    .replace(/ミニ|[0-9]+個/g,'')
+    .replace(/\b(?:bri|bree|briee|bries)\b/g,'brie')
+    .replace(/\b(?:chees|chesse|cheze)\b/g,'cheese')
+    .replace(/\b(?:mozzarela|mozarella)\b/g,'mozzarella');
+  let tokens=words(cleaned);
+  if(tokens.some(t=>['brie','camembert','cheddar','gouda','edam','feta','mozzarella'].includes(t))){
+    tokens=tokens.filter(t=>!['wedge','wheel','round','block','cube','slice','disc','french'].includes(t));
+    if(tokens.includes('mozzarella'))tokens=tokens.filter(t=>t!=='ball');
+    if(tokens.includes('brie')||tokens.includes('camembert')){
+      tokens=tokens.filter(t=>!['soft','ripened','petit','little'].includes(t));
+      for(const brand of ['ile de france','président','president','iledefrance','castello','alouette','tesco','emborg','coeur de lion']){
+        const prefix=brand.split(' ');
+        if(prefix.every((v,i)=>tokens[i]===v))tokens=tokens.slice(prefix.length);
+      }
+    }
+  }
+  return tokens;
+}
+// A single typo may change one long word. Never autocorrect a known food word
+// into a different one (e.g. butter into batter).
+function oneEdit(a,b){
+  if(Math.abs(a.length-b.length)>1)return false;
+  if(a.length>b.length)return oneEdit(b,a);
+  let i=0;
+  while(i<a.length&&a[i]===b[i])i++;
+  if(a.length!==b.length)return a.slice(i)===b.slice(i+1);
+  return a.slice(i+1)===b.slice(i+1) ||
+    (a[i]===b[i+1]&&a[i+1]===b[i]&&a.slice(i+2)===b.slice(i+2));
+}
 let catalog;
 async function build() {
   const [{default:sr},{default:fd,columns}]=await Promise.all([import('./foods.js?v=7e'),import('./fndds.js?v=10')]);
@@ -45,24 +90,72 @@ async function build() {
         values:Object.fromEntries(columns.flatMap((k,i)=>r[i+1]==null?[]:[[k,r[i+1]]]))};
     }});
   }
-  return rows;
+  const index=new Map(),ids=new Map(),vocabulary=new Set();
+  for(const row of rows){
+    ids.set(row.id,row);
+    if(!index.has(row.sig))index.set(row.sig,[]);
+    index.get(row.sig).push(row);
+    for(const token of row.terms)vocabulary.add(token);
+  }
+  for(const sig of aliases.keys())for(const token of sig.split(' '))vocabulary.add(token);
+  return {rows,index,ids,vocabulary};
+}
+function direct(db,terms){
+  const key=signature(terms);
+  // Chocolate milk and milk chocolate are distinct foods.
+  if(key==='chocolate milk' && terms[0]==='chocolate')return [db.ids.get('2705466')];
+  const alias=db.ids.get(aliases.get(key));
+  if(alias)return [alias];
+  return db.index.get(key) || db.index.get(signature([...terms,'nfs'])) || [];
+}
+function candidates(db,name){
+  const terms=foodTerms(name);
+  if(!terms.length||terms.length>20)return [];
+  if(terms.length===1 && ['cheese','meat','fruit','dessert','meal','chicken','bread','sandwich','candy','cereal','snack'].includes(terms[0]))return [];
+  if(db.ids.has(name))return [db.ids.get(name)];
+  let all=direct(db,terms);
+  if(all.length)return all;
+  const unknown=terms.filter(t=>!db.vocabulary.has(t));
+  if(unknown.length!==1||!/^([a-z]{5,24})$/.test(unknown[0]))return [];
+  const typo=unknown[0];
+  for(const token of db.vocabulary){
+    if(token.length<5||!oneEdit(typo,token))continue;
+    const corrected=direct(db,terms.map(t=>t===typo?token:t));
+    if(!corrected.length)continue;
+    if(all.length && corrected[0].id!==all[0].id)return [];
+    all=corrected;
+  }
+  return all;
+}
+function bestRecord(rows,values={}){
+  const fields=['kcal','protein','fat','carbs'].filter(k=>Number.isFinite(values[k]));
+  const ranked=[];
+  for(const row of rows){
+    const food=row.get();
+    if(fields.length&&!compatible(values,food.values,1))continue;
+    const distance=fields.reduce((sum,k)=>sum+Math.abs(values[k]-food.values[k])/Math.max(3,food.values[k],values[k]),0);
+    if(Number.isFinite(distance))ranked.push({food,distance});
+  }
+  ranked.sort((a,b)=>a.distance-b.distance || countMicro(b.food)-countMicro(a.food));
+  // Equivalent entries from different surveys can safely share a name.
+  // If the compositions diverge, require a clear winner.
+  const [first,second]=ranked;
+  if(second && second.distance-first.distance<.12 && !compatible(first.food.values,second.food.values))return;
+  return first?.food;
 }
 export async function matches(name,limit=8,auto=false) {
-  const terms=words(name),sig=signature(terms),alias=aliases.get(sig);
-  if(!sig)return [];
-  const rows=await (catalog ||= build());
-  const list=[];
-  for(const r of rows){
-    const exact=r.id===alias||r.sig===sig||r.id===name;
-    if(!exact && (auto || !terms.every(t=>r.terms.includes(t)))) continue;
-    const rank=r.id===alias?-3:exact?-2:r.terms.length;
-    list.push({r,rank});
-  }
-  list.sort((a,b)=>a.rank-b.rank);
-  if(auto && list.length>1 && list[0].rank===list[1].rank)return [];
-  return list.slice(0,limit).map(({r})=>r.get());
+  const terms=words(name);
+  if(!terms.length)return [];
+  const db=await (catalog ||= build());
+  const choices=candidates(db,name);
+  const best=bestRecord(choices);
+  if(auto)return best?[best]:[];
+  const list=db.rows.filter(r=>terms.every(t=>r.terms.includes(t)));
+  list.sort((a,b)=>a.terms.length-b.terms.length);
+  const options=[...new Set([...choices,...list])].slice(0,limit).map(r=>r.get());
+  return best?[best,...options.filter(x=>x.code!==best.code)].slice(0,limit):options;
 }
-export function compatible(a,b) {
+export function compatible(a,b,minimum=2) {
   const fields=['kcal','fat','protein','carbs'];
   let tests=0;
   for(const k of fields){
@@ -70,7 +163,7 @@ export function compatible(a,b) {
     if(Math.abs(a[k]-b[k])>Math.max(k==='kcal'?12:2.5,Math.max(a[k],b[k])*(k==='kcal'?.18:.32)))return false;
     tests++;
   }
-  return tests>=2;
+  return tests>=minimum;
 }
 export function fill(item,record) {
   const values={...item.values}, keys=[];
@@ -85,16 +178,60 @@ export function fill(item,record) {
     keys.push(k);
   }
   if(!keys.length)return item;
-  return {...item,values,match:{keys,source:record.source,url:record.url}};
+  // Do not create impossible totals by mixing a label with a generic reference.
+  if((values.protein||0)+(values.fat||0)+(values.carbs||0)>106)return item;
+  return {...item,values,match:{keys,source:record.source,url:record.url,name:record.name,code:record.code}};
 }
-export async function enrich(item) {
-  if(!sparse(item))return item;
-  const [best]=await matches(item.name,1,true);
-  return best && compatible(item.values,best.values) ? fill(item,best):item;
+// A generic prediction must not erase a meaningful qualifier from the original.
+const qualifiers=new Set('vegan plant nondairy imitation substitute dairyfree skim fatfree lowfat reduced nonfat light diet unsalted salted sweetened unsweetened fried baked raw cooked dry dried candied breaded filled pastry cracker sandwich sauce soup salad cake pizza flavour flavored flavoured'.split(' '));
+function keepsQualifiers(original,suggestion){
+  const terms=words(suggestion);
+  return words(original).every(t=>!qualifiers.has(t)||terms.includes(t));
+}
+// Do not replace measured values, rejected estimates or an existing match.
+export async function enrich(item,suggestion='') {
+  if(item.match || item.noAutoMatch || !item.values || !item.name)return item;
+  if(suggestion && !keepsQualifiers(item.name,suggestion))return item;
+  const db=await (catalog ||= build());
+  const query=suggestion||item.name;
+  let options=candidates(db,query);
+  // Plain Greek yogurt requires a fat-level choice when the label omits it.
+  if(!options.length && ['greek yogurt','greek plain yogurt'].includes(signature(foodTerms(query))) &&
+    Number.isFinite(item.values.fat) && Number.isFinite(item.values.kcal)){
+    options=['01256','01287','01293'].map(code=>db.ids.get(code));
+  }
+  const best=bestRecord(options,item.values);
+  if(!best || item.code===best.code || countMicro(best)<8)return item;
+  if(/\bNFS\b/i.test(best.name) && !compatible(item.values,best.values))return item;
+  if(suggestion && !compatible(item.values,best.values))return item;
+  if(item.code && !compatible(item.values,best.values))return item;
+  const filled=fill(item,best);
+  if(filled===item)return item;
+  filled.match.method=suggestion?'AI suggestion':'Automatic match';
+  return filled;
+}
+// Run on every ingredient in an analysis, including the ingredients returned
+// by the recipe fallback. Keep results in the same order and never add servings.
+export async function matchIngredients(items) {
+  return Promise.all(items.map(item=>enrich(item).catch(()=>item)));
+}
+export async function matchBreakdown(item,parts){
+  if(item.noAutoMatch||item.match||!parts.length)return item;
+  if(parts.length===1&&!parts[0].code){
+    // The provider can propose a generic equivalent outside its short code list.
+    // Verify its composition against the original portion in the local tables.
+    return enrich(item,parts[0].name);
+  }
+  const resolved=await matchIngredients(parts);
+  const ingredients=resolved.map(part=>part.code||!part.match?.code?part:{
+    ...part,code:part.match.code,source:part.match.source,name:part.match.name
+  });
+  return composite(item,ingredients);
 }
 // For mixed foods accept only recognised ingredients and a mass/energy-consistent recipe.
 export function composite(item,parts) {
   if(!parts.length||parts.some(x=>!x.code || !(x.grams>0)))return item;
+  if(parts.length===1&&!keepsQualifiers(item.name,parts[0].name))return item;
   const weight=parts.reduce((s,x)=>s+x.grams,0);
   if(Math.abs(weight-100)>5)return item;
   const values={};
@@ -103,7 +240,7 @@ export function composite(item,parts) {
       values[k]=parts.reduce((s,x)=>s+x.grams*x.values[k],0)/weight;
   }
   if(!compatible(item.values,values) || countMicro({values})<8)return item;
-  return fill(item,{values,source:'Ingredient estimate · '+parts.map(x=>x.grams+' g '+x.source).join(' + ')});
+  return fill(item,{values,name:parts.map(x=>x.name).join(' + '),source:'Ingredient estimate · '+parts.map(x=>x.grams+' g '+x.source).join(' + ')});
 }
 const weight=String.raw`(?:(\d+)\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*(kg|kilogram(?:me)?s?|grams?|grammes?|g|oz|ounces?)`;
 const first=new RegExp('^'+weight+'(?:\\s+of)?\\s+(.+)$','i');

@@ -1,7 +1,7 @@
 import {csv,selection,when} from './util.js?v=10';
 import {intakeSnapshot} from './hydration-plan.js?v=7e';
 import { logRecipe } from './meals.js?v=7e';
-import { nutritionView } from './nutrition.js?v=10';
+import { nutritionView } from './nutrition.js?v=12';
 import { localDay, nightEnd, loggedMinute } from './adaptive.js?v=7e';
 import { routineEditor, saveRoutine, moveForm, volume } from './routine-ui.js?v=7e';
 import { notificationSettings, setupPhone } from './notifications.js?v=7e';
@@ -74,7 +74,7 @@ const titles = {
   settings: 'Settings',
 };
 const pages = Object.keys(titles);
-const panels = { kinetics: 'Kinetics', hydration: 'Water' };
+const panels = { kinetics: 'Kinetics', hydration: 'Water', history: 'History' };
 const detailed = { carry: 'School carry' };
 const pretty = (date, options) => date.toLocaleDateString('en-US', options);
 const shortDate = (date) => pretty(date, { month: 'short', day: 'numeric' });
@@ -119,8 +119,9 @@ let undoPlan;
 
 let { d: day, record } = today(state, session.date);
 let water = waterPlan(state, day, record, now, nowMin);
+const savedPanel = selection(key, 'page').panel;
 let active = 'home',
-  panel = selection(key,'page').panel==='hydration'?'hydration':'kinetics',
+  panel = Object.hasOwn(panels, savedPanel) ? savedPanel : 'kinetics',
   weekOffset = 0,
   selected = session.date,
   
@@ -239,10 +240,6 @@ $('analysis-tabs').innerHTML = Object.entries(panels)
   .join('');
 function header() {
   const home = active === 'home';
-  if (active === 'analytics' && panel === 'history') {
-    $('mast').innerHTML = `<div class="subhead"><div class="back-heading"><button data-go="timeline" aria-label="Back to timeline">${icon('back',22)}</button><h1>Past logs</h1></div><button class="text" data-action="today">Today</button></div>`;
-    return;
-  }
   const title = active === 'carry' && day.vacation ? 'Travel kit' : detailed[active] || titles[active];
   const scheduleName = scenario(planId(day)).name;
   const scenarioButton = `<button class="scenario" data-action="scenario" aria-haspopup="dialog"><i></i>${scheduleName === 'Sunday' ? 'Sunday plan' : scheduleName}${icon('down', 16)}</button>`;
@@ -609,7 +606,6 @@ function timeline() {
     <div class="flow" id="earlier-list" ${expanded ? '' : 'hidden'}>${earlier.map((g) => agendaStop(g, next)).join('')}</div>
     <div class="flow" id="upcoming">${later.map((g) => agendaStop(g, next)).join('')}</div>
     ${!later.length ? `<p class="day-end">${groups.length ? 'Nothing else scheduled today.' : 'No scheduled entries today.'}</p>` : ''}
-    <button class="agenda surface log-history" data-go="history">${icon('calendar')}<span>Past logs & weekly totals</span>${icon('next',16)}</button>
     <div class="surface group day-tools" ${timelineFilter === 'meal' ? 'hidden' : ''}>
       ${timelineFilter === 'water' ? `<button class="agenda" data-go="hydration">${icon('water')}<span>Hydration details</span>${icon('next', 16)}</button>` : showDoses ? totals(day) : ''}
       ${showDoses && otherDoses(day).length ? '<button data-action="other-dose" class="text">Log an unplanned supplement</button>' : ''}
@@ -978,10 +974,8 @@ function draw() {
     }
   }
   if (active === 'analytics') {
-    $('history').hidden = panel !== 'history';
-    $('analysis-tabs').hidden = panel === 'history';
     for (const id in panels) $(id).hidden = panel !== id;
-    if(panel!=='history')selection(key,'page',{panel});
+    selection(key, 'page', { panel });
     for (const b of all('#analysis-tabs button')){
       b.setAttribute('aria-pressed', b.dataset.go===panel);
       b.setAttribute('aria-controls',b.dataset.go);
@@ -1001,8 +995,7 @@ function go(route, at, filter) {
   const full = document.querySelector('.expanded');
   if (full) expand(full.id);
 
-  if (route === 'analytics' && panel === 'history') panel='kinetics';
-  if (route === 'history' || Object.hasOwn(panels, route)) {
+  if (Object.hasOwn(panels, route)) {
     panel = route;
     route = 'analytics';
   }
@@ -1330,10 +1323,6 @@ document.addEventListener('click', (event) => {
     if (a.go === 'nutrition' && active === 'nutrition') {
       if (nutrition.editing()) return;
       nutrition.reset();
-    }
-    if (a.go === 'history' && (active !== 'analytics' || panel !== 'history')) {
-      selected = session.date;
-      weekOffset = 0;
     }
     go(a.go, a.at, a.filter);
     return;
@@ -1767,7 +1756,7 @@ if ('serviceWorker' in navigator) {
     history.replaceState(null, '', '/');
   }
   navigator.serviceWorker
-    .register('./sw.js?v=10', { updateViaCache: 'none' })
+    .register('./sw.js?v=12', { updateViaCache: 'none' })
     .then(() => {
       navigator.serviceWorker.ready.then(() => ($('offline').textContent = 'Offline access ready'));
     })

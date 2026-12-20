@@ -1,11 +1,11 @@
 import {gtin,badPanel} from './label.js?v=10';
-import {matches as findMatches} from './composition.js?v=10';
+import {matches as findMatches} from './composition.js?v=12';
 export {parseLabel} from './label.js?v=10';
 import { food, round } from './meals.js?v=7e';
 import { pantry } from './pantry.js?v=7e';
 
 import { japaneseFoods } from './japan.js';
-import { japaneseItem } from './meal-review.js?v=10';
+import { japaneseItem } from './meal-review.js?v=12';
 
 // Used only to give manual and on-device searches some portion shortcuts.
 // Cloud estimates never use this parser.

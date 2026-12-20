@@ -1,4 +1,4 @@
-import {compatible,composite,enrich,sparse} from './composition.js?v=10';
+import {compatible,matchBreakdown,matchIngredients,sparse} from './composition.js?v=12';
 import {badPanel,parseLabel,labelledGrams} from './label.js?v=10';
 import { food, nutritionSum, round } from './meals.js?v=7e';
 import { pantry } from './pantry.js?v=7e';
@@ -201,7 +201,7 @@ export async function requestMeal({ description, photo, forceSearch = true, corr
           ]),
       }).slice(0, 1500)
     : '';
-  const instructions='Read all visible text including brand, weight, nutrition panel, serving size and ingredients. Honour written corrections. Search official sources for the exact product and market. Prefer matching food references or split recipes into weighed database ingredients. Check totals and avoid duplicate ingredients.';
+  const instructions='Read all visible text including brand, weight, nutrition panel, serving size and ingredients. Honour written corrections. Search official sources for the exact product and market. Prefer matching food references or split recipes into weighed database ingredients. For each ingredient use its closest common food name in English, correcting typos and omitting packaging sizes. Keep brand in title. Preserve preparation, flavour, fat level and dietary alternatives. Keep single foods intact. Check totals and avoid duplicate ingredients.';
   const annotated=[description,instructions].join('\n');
   const payload = {
     description: annotated.length<=1500 ? annotated : description,
@@ -269,7 +269,7 @@ export async function requestMeal({ description, photo, forceSearch = true, corr
       }
     }catch{}finally{clearTimeout(timer)}
   }
-  meal.items=await Promise.all(meal.items.map(async x=>enrich(x).catch(()=>x)));
+  meal.items=await matchIngredients(meal.items);
   // One bounded second pass. Accept only database-backed ingredient mixtures
   // consistent with the original portion. A failed lookup cannot erase a meal.
   const missing=meal.items.filter(x=>sparse(x)&&x.values.kcal!=null);
@@ -280,7 +280,7 @@ export async function requestMeal({ description, photo, forceSearch = true, corr
     const stop=()=>extra.abort();
     signal?.addEventListener('abort',stop,{once:true});
     const timer=setTimeout(stop,deadline-Date.now());
-    const query='Reconstruct exactly 100 g of this food as its separate database ingredients, for nutrient lookup. Search for official ingredients. No whole menu entry, no invented nutrients. Return no items if ambiguous. Food: '+JSON.stringify(x.name)+'; prepared per 100 g: '+JSON.stringify(Object.fromEntries(['kcal','protein','carbs','fat'].map(k=>[k,x.values[k]])))+'; context: '+meal.name;
+    const query='Search for the product ingredients. For a single food predict the closest generic equivalent and use its common English name, even if it has no exact reference key. Preserve preparation, flavour, fat level and dietary alternatives. For a mixed dish break it down into separate ingredients with their common names. Return exactly 100 g in total. Do not invent nutrients. Return no items if ambiguous. Food: '+JSON.stringify(x.name)+'; prepared per 100 g: '+JSON.stringify(Object.fromEntries(['kcal','protein','carbs','fat'].map(k=>[k,x.values[k]])))+'; context: '+meal.name;
     try {
       const check=await fetch(modelPath,{method:'POST',credentials:'omit',redirect:'error',cache:'no-store',
         headers:{'Content-Type':'application/json'},signal:extra.signal,
@@ -289,7 +289,7 @@ export async function requestMeal({ description, photo, forceSearch = true, corr
       if(check.ok){
         const result=await check.json();
         const parts=await reviewedMeal(result);
-        const updated=composite(x,parts.items);
+        const updated=await matchBreakdown(x,parts.items);
         if(updated!==x){
           meal.items[meal.items.indexOf(x)]=updated;
           meal.review.links=[...new Set([...meal.review.links,...parts.review.links])].slice(0,6);
