@@ -197,7 +197,7 @@ function persist() {
 function appearance() {
   const light = options.theme === 'system' ? !dark.matches : options.theme === 'light';
   document.documentElement.dataset.theme = light ? 'light' : 'dark';
-  document.querySelector('meta[name="theme-color"]').content = light ? '#f1f5fc' : '#081322';
+  document.querySelector('meta[name="theme-color"]').content = light ? '#f3f5f9' : '#0b1019';
   for (const sid of ids)
     document.documentElement.style.setProperty(
       '--graph-' + sid,
@@ -223,6 +223,7 @@ const renderGraphs = setupGraphs($('kinetics'), (comparison, basis) => ({
   comparison: scenario(comparison) ? entries(plan(comparison, day)) : null,
 }));
 $('nav').innerHTML = pages
+  .filter((page) => page !== 'carry')
   .map((page) => `<button data-go="${page}">${icon(page, 23)}${titles[page]}</button>`)
   .join('');
 $('analysis-tabs').innerHTML = Object.entries(panels)
@@ -240,7 +241,7 @@ function header() {
   }
   $('mast').innerHTML = home
     ? `<div class="brand-row"><span class="brand">${logo}Lorenzo Stack</span>
-    <div class="clock"><time id="live-time">${time(nowMin)}</time><button aria-label="Open calendar" data-go="history">${icon('calendar', 21)}</button></div></div>
+    <div class="clock"><time id="live-time">${time(nowMin)}</time><button data-go="carry" aria-label="${day.vacation ? 'Travel kit' : 'School carry'}">${icon('carry', 19)}<span>${day.vacation ? 'Kit' : 'Carry'}</span></button></div></div>
     <div class="hero-copy">${creatineModel}<div class="eyebrow">${weekdays(now)}</div><h1>${pretty(now, { month: 'long', day: 'numeric' })}</h1>${scenarioButton}</div>`
     : `<div class="subhead"><h1>${title}</h1>${active === 'settings' ? '' : active === 'analytics' && panel === 'history' ? '<button class="text" data-action="today">Today</button>' : scenarioButton}</div>`;
 }
@@ -427,7 +428,7 @@ function home() {
  <div class="water-shortcut hydration-box">
    <div class="water-meter" style="--level:${Math.min(100, (water.recorded / water.target) * 100)}%"></div>
    <button class="water-next" data-go="timeline" data-filter="water">
-     <strong>Quick drink</strong><span>${nextWater ? `${nextWater.to ? 'Training' : 'Next'} · ${periodTime(nextWater)} · ${ml(nextWater.ml)}${nextWater.kind === 'as-needed' ? ' if needed' : ''}` : 'No more planned'}</span>${icon('next',14)}
+     <strong>Water</strong><span>${nextWater ? `${nextWater.to ? 'Training' : 'Next'} · ${periodTime(nextWater)} · ${ml(nextWater.ml)}${nextWater.kind === 'as-needed' ? ' if needed' : ''}` : 'No more planned'}</span>${icon('next',14)}
    </button>
    ${quickWater()}
  </div>
@@ -438,7 +439,7 @@ function home() {
     ${showReminder ? '<p class="notice">Bathroom reminder before bed</p>' : ''}
     <div class="columns">
     <div>${nextBlock}
-    </div><div><div class="section-title"><h2>${later.length ? 'Coming up' : 'Today’s log'}</h2><button class="text" data-go="timeline" data-filter="all">View day ${icon('next', 15)}</button></div>
+    </div><div>${later.length ? '<div class="section-title"><h2>Coming up</h2></div>' : ''}
       <div class="surface group">${later.length ? later.map((e) => `<button class="agenda" data-go="timeline" data-at="${e.at}">${icon(e.type === 'logged' ? 'water' : e.type, 19)}<span>${eventTitle(e)}</span><time>${time(e.at)}</time></button>`).join('') : `<button class="agenda" data-go="history">${icon('calendar')}<span>Review your week</span>${icon('next', 16)}</button>`}</div>
       <div class="surface group home-details">
  <details id="why" ${expanded ? 'open' : ''}><summary>Why was this adjusted?</summary>
@@ -447,7 +448,6 @@ function home() {
  <p>Nearby drinks ease suggestions for 75 minutes. The two-hour taper, spacing, and 50 mg bedtime review flag are planning choices, not medical limits.</p>
  <p><a href="https://pubmed.ncbi.nlm.nih.gov/39377163/">Caffeine and sleep</a> · <a href="https://pubmed.ncbi.nlm.nih.gov/28985128/">Exercise hydration</a></p>
  ${undoPlan ? '<button data-action="undo-plan" class="text">Undo last adjustment</button>' : ''}</details>
-      <button class="agenda" data-go="carry">${icon('carry')}<span>${day.vacation ? 'Travel kit' : 'School carry'}</span>${day.vacation ? icon('next', 16) : carryList().length ? carryList().length + ' capsules' : 'Nothing to pack'}</button>
       <button class="agenda" data-go="kinetics">${icon('sleep')}<span>Bedtime caffeine <small>Logged + upcoming</small></span>~${caffeineAt(state, session.date, forecast(day, nowMin), day.bed).toFixed(1)} mg</button></div>
     </div></div>`;
 }
@@ -970,7 +970,8 @@ function go(route, at, filter) {
   document.body.dataset.page = active;
   for (const page of pages) $(page).hidden = active !== page;
   for (const b of all('#nav button')) {
-    if (b.dataset.go === active) b.setAttribute('aria-current', 'page');
+    if (active === 'carry' && b.dataset.go === 'home') b.setAttribute('aria-current', 'location');
+    else if (b.dataset.go === active) b.setAttribute('aria-current', 'page');
     else b.removeAttribute('aria-current');
   }
   draw();

@@ -440,19 +440,20 @@ select {
 
 :root {
   color-scheme: dark;
-  --bg: #081322;
-  --ink: #f4f8ff;
-  --muted: #9aafc9;
-  --surface: #111f33;
-  --line: #24354c;
-  --wash: #1c304a;
-  --accent: #76b1ff;
-  --separation: #526984;
+  --bg: #0b1019;
+  --ink: #f5f7fb;
+  --muted: #a7b4c8;
+  --surface: #171f2c;
+  --line: #2b3545;
+  --wash: #243147;
+  --accent: #8bbaff;
+  --separation: #647994;
   --warning: #ffcb85;
-  --aqua: #56dbed;
-  --glass: rgba(16, 34, 58, 0.86);
-  --shine: #ffffff1f;
-  --rail: #14253c;
+  --aqua: #74d6d0;
+  --glass: rgba(24, 33, 47, 0.94);
+  --shine: #ffffff14;
+  --action: #235fda;
+  --rail: #202b3c;
   --h-water: #58a4ff;
   --h-milk: #b2dfff;
   --h-solid: #8dc69a;
@@ -478,19 +479,19 @@ select {
 }
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #f1f5fc;
-  --ink: #0e223f;
-  --muted: #50657f;
+  --bg: #f3f5f9;
+  --ink: #131e30;
+  --muted: #526178;
   --surface: white;
-  --line: #dce5f2;
-  --wash: #e8effa;
-  --accent: #145ecd;
-  --separation: #91a6c5;
+  --line: #dbe1eb;
+  --wash: #e6edf8;
+  --accent: #124fae;
+  --separation: #75869e;
   --warning: #914600;
-  --aqua: #007989;
+  --aqua: #006b68;
   --glass: #ffffffec;
   --shine: #ffffff;
-  --rail: #d7e4f7;
+  --rail: #e4e9f1;
   --h-water: #255caa;
   --h-milk: #8db3e1;
   --h-solid: #517954;
@@ -608,7 +609,7 @@ output,
 #launch {
   position: fixed;
   inset: 0;
-  background: #081322;
+  background: #0b1019;
   z-index: 50;
   display: grid;
   place-content: center;
@@ -709,7 +710,17 @@ body[data-phase='night'] #mast {
   height: 44px;
 }
 .clock button {
-  margin-right: -8px;
+  width: auto;
+  min-width: 44px;
+  gap: 5px;
+  padding-inline: 8px;
+  border-radius: 14px;
+  font-weight: 620;
+  background: var(--surface);
+}
+@media (max-width: 359px) {
+  .clock button span { display: none }
+  .brand { gap: 5px }
 }
 .hero-copy {
   padding-top: 29px;
@@ -935,7 +946,6 @@ body[data-phase='night'] #mast {
 .water-meter {
   position: absolute;
   inset: 0;
-  background: linear-gradient(105deg, #0c84f10c, #1bbfef17);
   z-index: -1;
 }
 .water-meter:before,
@@ -961,8 +971,8 @@ body[data-phase='night'] #mast {
 .quick button {
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--aqua) 10%, var(--surface));
-  color: var(--aqua);
+  background: var(--wash);
+  color: var(--ink);
   flex: 1;
   border-radius: 13px;
   font-size: 0.86rem;
@@ -980,13 +990,14 @@ body[data-phase='night'] #mast {
   transform: translateX(-50%);
   border-radius: 29px;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(5, minmax(0, 1fr));
   padding: 5px;
   box-shadow:
     0 9px 30px #020a193d,
     0 0 0 1px #0000000b;
 }
 #nav button {
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -994,14 +1005,15 @@ body[data-phase='night'] #mast {
   gap: 4px;
   height: 56px;
   color: var(--muted);
-  font-size: 0.68rem;
+  font-size: clamp(10px, 2.9vw, 12px);
   font-weight: 560;
   border-radius: 23px;
   letter-spacing: -0.01em;
 }
 #nav button[aria-current] {
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  font-weight: 700;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 #nav button[aria-current] svg {
   animation: pop 0.32s cubic-bezier(0.2, 1.6, 0.6, 1);
@@ -1115,9 +1127,8 @@ body.full #nav {
   border-radius: 12px;
 }
 .day-bar .segment [aria-pressed='true'] {
-  color: white;
-  background: #2066e6;
-  box-shadow: 0 2px 6px #00102b22;
+  color: var(--accent);
+  background: var(--wash);
 }
 .now-button {
   min-width: 58px;
@@ -1265,11 +1276,11 @@ body.full #nav {
   z-index: -1;
 }
 .log-button[aria-pressed='true'] {
-  color: white;
+  color: var(--aqua);
 }
 .log-button[aria-pressed='true']:before {
   border-radius: 50%;
-  background: #2066e6;
+  background: color-mix(in srgb, var(--aqua) 12%, var(--surface));
   inset: 7px auto;
   width: 30px;
 }
@@ -1665,7 +1676,7 @@ dialog .field {
   background: white;
   box-shadow: 0 1px 4px #0002;
 }
-.trip-choice[aria-checked='true'] i { background: #2066e6; }
+.trip-choice[aria-checked='true'] i { background: var(--action); }
 .trip-choice[aria-checked='true'] i::before { transform: translateX(18px); }
 .choice[aria-pressed='true'] {
   color: var(--accent);
@@ -1677,7 +1688,7 @@ dialog .field {
   min-height: 47px;
   border-radius: 14px;
   font-weight: 610;
-  background: #2066e6;
+  background: var(--action);
   color: white;
   margin: 16px 0 9px;
 }
@@ -1726,7 +1737,7 @@ dialog .field {
     font-size: 0.94rem;
   }
   .clock {
-    gap: 0;
+    gap: 4px;
   }
   #analytics > div:not(.segment),
   .carry-model {
@@ -2173,8 +2184,7 @@ dialog:has(#activity-form) {
 }
 
 .water-shortcut .quick { margin-top: 0 }
-.quick button {min-height:44px;white-space:nowrap;padding:0 3px}
-.quick button[data-ml="250"] {background:color-mix(in srgb,var(--aqua) 18%,var(--surface))}
+.quick button { min-height: 44px; min-width: 0; padding: 0 3px; line-height: 1.2 }
 .routine-line {margin:6px 0 12px}
 #why summary {min-height:44px;display:flex;align-items:center}
 
@@ -2194,7 +2204,7 @@ dialog:has(#activity-form) {
   width: 100%;
   margin-top: 5px;
   min-height: 44px;
-  color: var(--aqua);
+  color: var(--muted);
   text-align: right;
   font-size: .84rem;
   font-variant-numeric: tabular-nums;
@@ -2221,7 +2231,7 @@ dialog:has(#activity-form) {
 }
 
 /* Daily actions share one progress surface. */
-#home .progress { border-radius: 22px 22px 0 0; box-shadow: none }
+#home .progress { border-radius: 22px 22px 0 0; box-shadow: none; border: 0; background: var(--surface) }
 #home .water-shortcut {
   margin: 0;
   padding: 0 clamp(10px, 3vw, 18px) 14px;
@@ -2231,8 +2241,7 @@ dialog:has(#activity-form) {
 #home .water-next { margin: 0; border-top: 1px solid var(--line); font-size: .82rem }
 #home .water-next strong { font-size: .93rem; white-space: nowrap }
 #home .home-details { margin-top: 16px }
-#home .quick button { font-size: clamp(.74rem, 3.3vw, .92rem); background: var(--wash) }
-#home .quick button[data-ml="250"] { background: color-mix(in srgb, var(--aqua) 17%, var(--surface)) }
+#home .quick button { font-size: clamp(.74rem, 3.3vw, .92rem); }
 #home .routine-line { margin-block: 7px 0; border: 0 }
 #home .review-dose { min-height: 44px; border-top: 1px solid var(--line) }
 #timeline .day-info { border-bottom: 1px solid var(--line) }

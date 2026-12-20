@@ -436,15 +436,7 @@ export function nutritionView(root, api) {
             ? '<p>No meals logged this day.</p>'
             : ''
       }
-      ${history || !planned.length ? '' : `<h2>Planned</h2><div class="nbox nlist">${planned.map((m) => entry(m, false)).join('')}</div>`}
-      ${
-        !history && saved().length
-          ? `<h2>Favourites</h2><div class="nbox nlist">${saved()
-              .slice(0, 4)
-              .map((s, i) => btn('reuse', esc(s.name) + icon('add', 17), i, 'nline'))
-              .join('')}</div>`
-          : ''
-      }`;
+      ${history || !planned.length ? '' : `<h2>Planned</h2><div class="nbox nlist">${planned.map((m) => entry(m, false)).join('')}</div>`}`;
   }
   function dashboard() {
     const { record, day } = ctx(),
@@ -560,7 +552,7 @@ export function nutritionView(root, api) {
               .includes(q.toLowerCase())
           )
             return '';
-          return `<div class="nmeal">${btn('reuse', `${thumbnail(recipe)}<span><b>${esc(recipe.name)}</b><small>${energy(recipe.items)} · ${recipe.items.length} ingredient(s)</small></span>`, i, 'nopen')}${i < saved().length ? btn('unsave', 'Remove', i) : ''}</div>`;
+          return `<div class="nmeal">${btn('reuse', `${thumbnail(recipe)}<span><b>${esc(recipe.name)}</b><small>${energy(recipe.items)} · ${recipe.items.length} ${recipe.items.length === 1 ? 'ingredient' : 'ingredients'}</small></span>`, i, 'nopen')}${i < saved().length ? btn('unsave', 'Remove', i) : ''}</div>`;
         })
         .filter(Boolean)
         .slice(0, 75)
@@ -1126,8 +1118,7 @@ export function nutritionView(root, api) {
       case 'saveProfile':
         return updateProfile();
       case 'reuse': {
-        const fromDiary = view === 'meals';
-        const recipe = fromDiary ? saved()[arg] : library[arg];
+        const recipe = library[arg];
         if (!recipe) return;
         if (view === 'pick') {
           return submitItems(structuredClone(recipe));
@@ -1135,7 +1126,7 @@ export function nutritionView(root, api) {
         const clone = structuredClone(recipe);
         clone.original = false;
         edit(null, clone);
-        returnTo = fromDiary ? 'meals' : 'library';
+        returnTo = 'library';
         return;
       }
       case 'unsave':

@@ -1,7 +1,7 @@
-const cacheName = 'lorenzo-planner-7e';
+const cacheName = 'lorenzo-planner-7f';
 const files = [
   './',
-  './style.css?v=7e',
+  './style.css?v=7f',
   './app.js?v=7e',
   './notifications.js?v=7e',
   './reminder-plan.js?v=7e',
@@ -17,7 +17,7 @@ const files = [
   './hydration-ui.js?v=7e',
   './hydration-plan.js?v=7e',
   './hydration-chart.js?v=7e',
-  './nutrition.css?v=7e',
+  './nutrition.css?v=7f',
   './nutrition.js?v=7e',
   './meals.js?v=7e',
   './meal-review.js?v=7e',
