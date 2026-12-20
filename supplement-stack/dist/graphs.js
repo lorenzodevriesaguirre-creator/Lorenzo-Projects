@@ -1,5 +1,5 @@
-import { ids, supplements, scenarios, vacation, scenario, quantity, time, total, sources } from './data.js?v=7a';
-import { exposure } from './model.js?v=7a';
+import { ids, supplements, scenarios, vacation, quantity, time, total, sources } from './data.js?v=7e';
+import { exposure } from './model.js?v=7e';
 
 // Rounded figure readings are joined only within the measured interval.
 const tyrosinePlasma = [
@@ -192,8 +192,7 @@ function legendCheckbox(id) {
   return `<label class="option"><input type="checkbox" data-series-toggle="${id}" checked><span class="swatch" style="--series:${seriesColor(id)}"></span>${supplements[id].name}</label>`;
 }
 export function graphMarkup() {
-  return `<div class="screen-head"><p class="muted" id="kinetic-scenario"></p></div>
-    <div class="segment" role="group" aria-label="Graph mode">
+  return `<div class="segment" role="group" aria-label="Graph mode">
       <button data-mode="combined">Exposure</button><button data-mode="profiles">Profiles</button><button data-mode="intake">Intake</button>
     </div>
     <div class="section-title"><select id="basis" aria-label="Dose basis"><option value="forecast">Logged + upcoming</option><option value="plan">Full plan</option><option value="logged">Logged only</option></select><button class="square" data-expand="kinetics" aria-label="Expand chart"></button></div>
@@ -216,8 +215,6 @@ export function graphMarkup() {
       <label class="option"><input data-pref="sensitivity" type="checkbox"> Show caffeine sensitivity range (2–9 h)</label>
       <label class="option"><input data-pref="carryover" type="checkbox"> Include previous-day caffeine</label>
       <p id="carryover-label" class="caption"></p>
-      <label class="option"><input data-pref="evening" type="checkbox"> Evening L-theanine</label>
-      <label class="option" data-sunday-option><input data-pref="early" type="checkbox"> Move Sunday tyrosine to the morning slot</label>
       <label class="option"><input data-pref="normalized" type="checkbox"> Normalize cumulative intake to % of each scenario’s plan</label>
       
     </details>
@@ -308,7 +305,7 @@ export function setupGraphs(root, getData) {
   }
   function render() {
     tooltip.hidden = true;
-    const { list, prefs, prev, now, id, comparison, wake, bed, planned } = getData(
+    const { list, prefs, prev, now, comparison, wake, bed, planned } = getData(
       seriesComparison,
       root.querySelector('#basis').value,
     );
@@ -326,7 +323,7 @@ export function setupGraphs(root, getData) {
     slider.max = BED;
     cursor = Math.min(BED, Math.max(START, cursor));
     root.querySelector('#basis-note').textContent = {
-      forecast: 'Filled = logged · Outline = upcoming. Review and missed doses excluded.',
+      forecast: '● Logged   ○ Upcoming · Excludes missed or flagged',
       plan: '',
       logged: '',
     }[root.querySelector('#basis').value];
@@ -370,9 +367,15 @@ export function setupGraphs(root, getData) {
             `<div class="track-row"><span>${supplements[sid].name}</span><div class="event-band" style="--series:${seriesColor(sid)}">${[list, ...(other ? [other] : [])].flatMap((doses, i) => doses.filter((dose) => dose.supplement === sid).map((dose) => `<span class="event-mark ${!dose.logged ? 'pending-dose' : ''} ${i ? 'compare' : ''}" style="left:${(100 * (dose.minute - START)) / (BED - START)}%" title="${time(dose.minute)} · ${quantity(dose.amount, sid)}${i ? ' · comparison' : ''}"></span>`)).join('')}</div></div>`,
         )
         .join('')}</div>`;
-    if (mode === 'combined') {
+    if (!visible.size) {
+      area.innerHTML = '<p class="caption chart-empty">All supplements are hidden. <button class="text" data-restore-series>Show all supplements</button></p>';
+    } else if (mode === 'combined') {
       const lines = modelIds.filter((sid) => visible.has(sid)).flatMap((sid) => polysets(sid, 'model'));
-      area.innerHTML = `${lines.some((l) => l.points.some((p) => p[1] > 0)) ? '' : '<p class="caption">Open Profiles for individual supplements.</p>'}<p class="chart-unit">Dose-equivalent mg</p>${chart({ ...meta, curves: lines, max: roundMax(lines, capBand), unit: 'dose-equivalent mg', title: 'Combined exposure', band: capBand })}`;
+      const hasExposure = lines.some(line => line.points.some(point => point[1] > 0));
+      const empty = lines.length
+        ? 'No exposure to plot for this selection. Check the dose filter or open Profiles.'
+        : 'Select caffeine or L-theanine in Compare and filter, or open Profiles.';
+      area.innerHTML = hasExposure ? `<p class="chart-unit">Dose-equivalent mg</p>${chart({ ...meta, curves: lines, max: roundMax(lines, capBand), unit: 'dose-equivalent mg', title: 'Combined exposure', band: capBand })}` : `<p class="caption chart-empty">${empty}</p>`;
     } else if (mode === 'intake' && prefs.normalized) {
       const lines = ids.filter((sid) => visible.has(sid)).flatMap((sid) => polysets(sid, 'intake'));
       area.innerHTML = `<p class="chart-unit">% of intake</p>${chart({ ...meta, curves: lines, max: Math.max(100, ...lines.flatMap((l) => l.points.map((p) => p[1]))), unit: 'percent of intake', title: 'Normalized cumulative intake' })}`;
@@ -440,7 +443,6 @@ export function setupGraphs(root, getData) {
     root.querySelector('#chart-key').innerHTML = keys
       .map(([key, label]) => `<span><i class="key-${key}"></i>${label}</span>`)
       .join('');
-    root.querySelector('#kinetic-scenario').textContent = scenario(id).name;
     root.querySelector('#half-value').textContent = `${prefs.half} hours`;
     root.querySelector('#carryover-label').textContent = `Previous-day carryover: ${prev.label}.`;
     const all = [...prev.list, ...list];
@@ -451,7 +453,7 @@ export function setupGraphs(root, getData) {
     updateCursor();
   }
   root.addEventListener('click', (event) => {
-    const button = event.target.closest('[data-mode],#show-all');
+    const button = event.target.closest('[data-mode],#show-all,[data-restore-series]');
     if (!button) return;
     if (button.dataset.mode) mode = button.dataset.mode;
     else {

@@ -16,9 +16,11 @@ Direct Netlify uploads can bypass source control. Public snapshots can recover t
 
 ## Meal analysis
 
-The public diary and saved meals use local storage. The meal function needs Netlify AI Gateway, Netlify Blobs and a random, private `MEAL_DEVICE_SECRET`. The gateway supplies the provider credentials at runtime. To pair a device, use the first four bytes of HMAC-SHA256 of `pair-v1` with the deployment secret as an unsigned big-endian integer, padded to ten decimal digits. Rotating the secret invalidates paired devices. Keep both the code and the secret private.
+The diary, serving corrections and saved recipes use local storage and on-device arithmetic. Uncertain portions use a triangular planning estimate at the 80th percentile with the central portion as mode and co-moving bounds. These are assumptions, not measured error probabilities. Only the main calorie display and the higher estimate comparison use this adjustment.
 
-The server caps calls using an estimated budget. Check Netlify's team-wide usage for the actual balance. Photo and text analysis runs only when the user submits the meal. The diary, serving corrections and saved recipes use on-device arithmetic.
+Run the meal API separately with Cloudflare Workers Free from `worker/wrangler.jsonc`. Use encrypted Worker secrets `GEMINI_API_KEY` (unbilled project), `TAVILY_API_KEY` (optional, free plan with pay-as-you-go off) and `MEAL_DEVICE_SECRET` (same private value as before to retain the device code). Pairing uses the first four bytes of HMAC-SHA256 of `pair-v1` as an unsigned big-endian integer padded to ten decimal digits. A new pairing is required after migration. Keep the key and code private.
+
+The verified HTTPS endpoint is pinned in `dist/meal-review.js`. The Worker also serves the standalone calculator. To regenerate its browser bundle, install esbuild locally and run `node worker/build-calculator.mjs` after changing its client code. Empty configuration disables remote estimates. The app sends meal data on explicit submission. Provider quota failures never route through Netlify. The site itself and reminders still use hosting credits.
 
 ## Device data
 

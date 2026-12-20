@@ -1,5 +1,6 @@
 // Compact, unambiguous ingredient names for choosing a database record.
 // No lookup by arbitrary model-supplied USDA number.
+import { survey } from './survey.js';
 import { japaneseFoods } from './japan.js';
 
 export const references = {
@@ -82,3 +83,4 @@ export const references = {
   beefGravy: '06116',
 };
 for (const [id, record] of Object.entries(japaneseFoods)) references[record.name] = id;
+for (const [id, record] of Object.entries(survey)) references[record.name] = id;

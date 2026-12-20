@@ -1,13 +1,15 @@
-import { food, nutritionSum, round } from './meals.js?v=7a';
-import { pantry } from './pantry.js?v=7a';
-import { references } from './food-guide.js?v=7a';
+import { food, nutritionSum, round } from './meals.js?v=7e';
+import { pantry } from './pantry.js?v=7e';
+import { references } from './food-guide.js?v=7e';
+import { survey } from './survey.js';
 import { japaneseFoods } from './japan.js';
 
-const modelPath = '/.netlify/functions/meal';
-export const accessFlag = 'lorenzo-meal-access';
+// The verified Worker origin is pinned before release.
+const modelPath = 'https://lorenzo-meal-analysis.lorenzodevriesaguirre.workers.dev/meal';
+export const accessFlag = 'lorenzo-meal-token-v2';
 export function connected() {
   try {
-    return localStorage.getItem(accessFlag) === 'yes';
+    return Number(localStorage.getItem(accessFlag)?.split('.')[0]) > Date.now();
   } catch {
     return false;
   }
@@ -29,21 +31,44 @@ export function japaneseItem(code, grams) {
 export function cleanLink(value) {
   try {
     const url = new URL(value);
-    if (url.protocol === 'https:' && !url.username && !url.password && url.host.includes('.'))
-      return url;
+    if (url.protocol === 'https:' && !url.username && !url.password && url.host.includes('.')) return url;
   } catch {
     return;
   }
 }
 
-async function ingredient(part) {
+async function ingredient(part, previous) {
   const { name, grams, reference, values, low, high, portion, url } = part;
   const code = Object.hasOwn(references, reference) ? references[reference] : null;
   let item;
+  if (part.previousIndex != null) {
+    const original = previous?.items[part.previousIndex];
+    if (!original) throw Error('Try describing the whole meal again.');
+    const ratio = grams / original.grams;
+    return {
+      ...original,
+      grams,
+      low,
+      high,
+      note: portion,
+      ...(original.servings ? { servings: round(original.servings * ratio) } : {}),
+      ...(original.ml != null ? { ml: round(original.ml * ratio) } : {}),
+    };
+  }
   if (code) {
     if (japaneseFoods[code]) item = japaneseItem(code, grams);
-    else {
-      const row = pantry[code] ?? (await import('./foods.js?v=7a')).default[code];
+    else if (survey[code]) {
+      const record = survey[code];
+      item = {
+        code,
+        name,
+        grams,
+        values: { ...record.values },
+        source: 'USDA FoodData Central · FNDDS · ' + record.name,
+        url: 'https://fdc.nal.usda.gov/food-details/' + code.slice(3) + '/nutrients',
+      };
+    } else {
+      const row = pantry[code] ?? (await import('./foods.js?v=7e')).default[code];
       item = food(code, grams, name, row);
     }
     if (['01211', '01077'].includes(code)) {
@@ -73,8 +98,8 @@ async function ingredient(part) {
     ...(part.servings ? { servings: part.servings } : {}),
   };
 }
-export async function reviewedMeal(result) {
-  const items = await Promise.all(result.items.map(ingredient));
+export async function reviewedMeal(result, previous) {
+  const items = await Promise.all(result.items.map((part) => ingredient(part, previous)));
   const { title, assumption, question, searched, links, webUnavailable } = result;
   return {
     name: title || 'Meal',
@@ -86,13 +111,39 @@ export async function reviewedMeal(result) {
       webUnavailable,
       links: [
         ...new Set([
-          ...items.map((x) => x.url).filter((url) => url && !url.includes('mext.go.jp')),
+          ...items
+            .map((x) => x.url)
+            .filter((url) => url && !url.includes('mext.go.jp') && !url.includes('fdc.nal.usda.gov')),
           ...links,
         ]),
       ].slice(0, 5),
     },
   };
 }
+// Treat the summed plausible bounds and usual value as one triangular
+// distribution. This deliberately allows portion errors to move together.
+export function planningEstimate(items, key) {
+  const { value, partial } = nutritionSum(items, key);
+  if (value == null) return;
+  let low = 0,
+    high = 0;
+  for (const item of items) {
+    const perGram = item.values?.[key] / 100;
+    if (!Number.isFinite(perGram)) continue;
+    const fixed = item.servings || /^(Label|Menu nutrition)/.test(item.source);
+    low += perGram * (!fixed && item.low > 0 && item.low < item.grams ? item.low : item.grams);
+    high += perGram * (!fixed && item.high > item.grams && item.high <= 20000 ? item.high : item.grams);
+  }
+  if (high - value < 1e-8) return;
+  const span = high - low;
+  const quantile =
+    value - low >= 0.8 * span
+      ? low + Math.sqrt(0.8 * span * (value - low))
+      : high - Math.sqrt(0.2 * span * (high - value));
+  if (quantile <= value) return;
+  return { value, upper: quantile, partial };
+}
+
 export function kcalRange(items) {
   if (!items.length || items.some((x) => x.values.kcal == null)) return;
   const by = (key) =>
@@ -134,12 +185,17 @@ export async function requestMeal({ description, photo, forceSearch, correction,
   const previous = recipe
     ? JSON.stringify({
         name: recipe.name,
-        portions: recipe.items.map((x) => [
-          x.name,
-          x.grams + ' g',
-          x.values.kcal != null ? Math.round((x.values.kcal * x.grams) / 100) + ' kcal' : 'unknown kcal',
-          x.servings ? x.servings + ' servings' : '',
-        ]),
+        portions: recipe.items
+          .slice(0, 12)
+          .map((x, i) => [
+            'existing' + i,
+            x.name.slice(0, 60),
+            x.grams + ' g',
+            x.values.kcal != null
+              ? Math.round((x.values.kcal * x.grams) / 100) + ' kcal'
+              : 'unknown kcal',
+            x.servings ? x.servings + ' servings' : '',
+          ]),
       }).slice(0, 1500)
     : '';
   const payload = {
@@ -150,7 +206,14 @@ export async function requestMeal({ description, photo, forceSearch, correction,
     pin,
     image: photo ? jpeg(photo) : '',
   };
+  if (!/^https:\/\/[a-z0-9-]+\.[a-z0-9-]+\.workers\.dev\/meal$/.test(modelPath))
+    throw Error(messages.gateway);
+  try {
+    payload.token = localStorage.getItem(accessFlag);
+  } catch {}
   const response = await fetch(modelPath, {
+    credentials: 'omit',
+    redirect: 'error',
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(payload),
@@ -171,7 +234,7 @@ export async function requestMeal({ description, photo, forceSearch, correction,
     throw Object.assign(Error(message), { pair: response.status === 401 });
   }
   try {
-    localStorage.setItem(accessFlag, 'yes');
+    if (data.token) localStorage.setItem(accessFlag, data.token);
   } catch {}
-  return reviewedMeal(data);
+  return reviewedMeal(data, recipe);
 }

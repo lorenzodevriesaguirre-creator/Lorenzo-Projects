@@ -440,19 +440,20 @@ select {
 
 :root {
   color-scheme: dark;
-  --bg: #081322;
-  --ink: #f4f8ff;
-  --muted: #9aafc9;
-  --surface: #111f33;
-  --line: #24354c;
-  --wash: #1c304a;
-  --accent: #76b1ff;
-  --separation: #526984;
+  --bg: #0b1019;
+  --ink: #f5f7fb;
+  --muted: #a7b4c8;
+  --surface: #171f2c;
+  --line: #2b3545;
+  --wash: #243147;
+  --accent: #8bbaff;
+  --separation: #647994;
   --warning: #ffcb85;
-  --aqua: #56dbed;
-  --glass: rgba(16, 34, 58, 0.86);
-  --shine: #ffffff1f;
-  --rail: #14253c;
+  --aqua: #74d6d0;
+  --glass: rgba(24, 33, 47, 0.94);
+  --shine: #ffffff14;
+  --action: #235fda;
+  --rail: #202b3c;
   --h-water: #58a4ff;
   --h-milk: #b2dfff;
   --h-solid: #8dc69a;
@@ -469,6 +470,7 @@ select {
     BlinkMacSystemFont,
     'SF Pro Text',
     'Segoe UI',
+    Arial,
     system-ui,
     sans-serif;
   font-synthesis: none;
@@ -478,19 +480,19 @@ select {
 }
 :root[data-theme='light'] {
   color-scheme: light;
-  --bg: #f1f5fc;
-  --ink: #0e223f;
-  --muted: #50657f;
+  --bg: #f3f5f9;
+  --ink: #131e30;
+  --muted: #526178;
   --surface: white;
-  --line: #dce5f2;
-  --wash: #e8effa;
-  --accent: #145ecd;
-  --separation: #91a6c5;
+  --line: #dbe1eb;
+  --wash: #e6edf8;
+  --accent: #124fae;
+  --separation: #75869e;
   --warning: #914600;
-  --aqua: #007989;
+  --aqua: #006b68;
   --glass: #ffffffec;
   --shine: #ffffff;
-  --rail: #d7e4f7;
+  --rail: #e4e9f1;
   --h-water: #255caa;
   --h-milk: #8db3e1;
   --h-solid: #517954;
@@ -608,7 +610,7 @@ output,
 #launch {
   position: fixed;
   inset: 0;
-  background: #081322;
+  background: #0b1019;
   z-index: 50;
   display: grid;
   place-content: center;
@@ -678,7 +680,6 @@ body[data-phase='night'] #mast {
 .square,
 .agenda,
 .row-main,
-.time-row,
 .quick,
 .choice,
 .dose {
@@ -709,7 +710,17 @@ body[data-phase='night'] #mast {
   height: 44px;
 }
 .clock button {
-  margin-right: -8px;
+  width: auto;
+  min-width: 44px;
+  gap: 5px;
+  padding-inline: 8px;
+  border-radius: 14px;
+  font-weight: 620;
+  background: var(--surface);
+}
+@media (max-width: 359px) {
+  .clock button span { display: none }
+  .brand { gap: 5px }
 }
 .hero-copy {
   padding-top: 29px;
@@ -866,21 +877,7 @@ body[data-phase='night'] #mast {
   font-size: 0.88rem;
   margin: 5px 0;
 }
-.time-row {
-  color: var(--accent);
-  gap: 8px;
-  min-height: 45px;
-  font-size: 0.91rem;
-  font-weight: 630;
-}
-.time-row span {
-  margin-left: auto;
-  font-size: 0.8rem;
-  font-weight: 510;
-  color: var(--muted);
-}
 .dose + .dose,
-.time-row + .dose,
 .agenda + .agenda {
   border-top: 1px solid var(--line);
 }
@@ -932,50 +929,6 @@ body[data-phase='night'] #mast {
   overflow: hidden;
   isolation: isolate;
 }
-.water-meter {
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(105deg, #0c84f10c, #1bbfef17);
-  z-index: -1;
-}
-.water-meter:before,
-.water-meter:after {
-  content: '';
-  position: absolute;
-  width: 220%;
-  height: 150%;
-  top: calc(100% - var(--level) + 3px);
-  background: #1d9ef320;
-  border-radius: 42% 55% 0 0;
-  animation: wave 11s infinite alternate ease-in-out;
-  transition: top 0.5s;
-}
-.water-meter:after {
-  animation-delay: -8s;
-  background: #22cfee15;
-}
-.water-value {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 5px;
-  font-size: 1rem;
-  font-weight: 550;
-  color: var(--muted);
-}
-.water-value strong {
-  color: var(--aqua);
-  font-size: 1.65rem;
-  letter-spacing: -0.04em;
-}
-.water-value small,
-.water-value span {
-  font-size: 0.82rem;
-  font-weight: 500;
-}
-.water-value span {
-  margin-left: auto;
-}
 .quick {
   gap: 7px;
   margin-top: 13px;
@@ -983,8 +936,8 @@ body[data-phase='night'] #mast {
 .quick button {
   display: grid;
   place-items: center;
-  background: color-mix(in srgb, var(--aqua) 10%, var(--surface));
-  color: var(--aqua);
+  background: var(--wash);
+  color: var(--ink);
   flex: 1;
   border-radius: 13px;
   font-size: 0.86rem;
@@ -994,21 +947,21 @@ body[data-phase='night'] #mast {
   flex: 0 0 60px;
 }
 #nav {
-  position: fixed;
+  position: relative;
   z-index: 10;
-  bottom: var(--bottom);
+  flex: none;
+  margin: 7px auto var(--bottom);
   width: min(calc(100% - 24px), 510px);
-  left: 50%;
-  transform: translateX(-50%);
-  border-radius: 29px;
+  border-radius: 25px;
   display: grid;
-  grid-template-columns: repeat(5, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   padding: 5px;
   box-shadow:
     0 9px 30px #020a193d,
     0 0 0 1px #0000000b;
 }
 #nav button {
+  min-width: 0;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1016,14 +969,15 @@ body[data-phase='night'] #mast {
   gap: 4px;
   height: 56px;
   color: var(--muted);
-  font-size: 0.68rem;
+  font-size: clamp(11px, 3.1vw, 13px);
   font-weight: 560;
   border-radius: 23px;
   letter-spacing: -0.01em;
 }
 #nav button[aria-current] {
   color: var(--accent);
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  font-weight: 700;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 #nav button[aria-current] svg {
   animation: pop 0.32s cubic-bezier(0.2, 1.6, 0.6, 1);
@@ -1063,8 +1017,6 @@ body.full #nav {
   min-width: 44px;
   pointer-events: auto;
 }
-.day-head,
-.day-context,
 .day-bar,
 .day-info,
 .earlier,
@@ -1075,14 +1027,9 @@ body.full #nav {
   justify-content: space-between;
   gap: 10px;
 }
-.day-head {
-  padding-top: 5px;
-}
-.day-head .text,
 .now-button {
   gap: 6px;
 }
-.day-context .scenario,
 .subhead .scenario {
   background: none;
   box-shadow: none;
@@ -1093,11 +1040,9 @@ body.full #nav {
   -webkit-backdrop-filter: none;
   font-size: 0.9rem;
 }
-.day-context .scenario i,
 .subhead .scenario i {
   display: none;
 }
-.day-context time,
 .day-info {
   font-size: 0.85rem;
   font-weight: 520;
@@ -1127,7 +1072,7 @@ body.full #nav {
   padding: 3px;
   flex: 1;
   display: grid;
-  grid-template-columns: 1fr minmax(max-content, 1.5fr) 1fr;
+  grid-template-columns: .78fr repeat(3,1fr);
   background: var(--surface);
 }
 .day-bar .segment button {
@@ -1137,9 +1082,8 @@ body.full #nav {
   border-radius: 12px;
 }
 .day-bar .segment [aria-pressed='true'] {
-  color: white;
-  background: #2066e6;
-  box-shadow: 0 2px 6px #00102b22;
+  color: var(--accent);
+  background: var(--wash);
 }
 .now-button {
   min-width: 58px;
@@ -1281,17 +1225,17 @@ body.full #nav {
 .log-button:before {
   content: '';
   position: absolute;
-  inset: 5px 0;
+  inset: 0;
   background: color-mix(in srgb, var(--accent) 13%, transparent);
   border-radius: 12px;
   z-index: -1;
 }
 .log-button[aria-pressed='true'] {
-  color: white;
+  color: var(--aqua);
 }
 .log-button[aria-pressed='true']:before {
   border-radius: 50%;
-  background: #2066e6;
+  background: color-mix(in srgb, var(--aqua) 12%, var(--surface));
   inset: 7px auto;
   width: 30px;
 }
@@ -1309,17 +1253,12 @@ body.full #nav {
   }
 }
 @media (max-width: 370px) {
-  .day-bar,
-  .day-context {
+  .day-bar {
     gap: 6px;
   }
   .day-bar .segment button,
-  .day-context .scenario,
   .subhead .scenario {
     font-size: 0.8rem;
-  }
-  .day-context time {
-    font-size: 0.77rem;
   }
   .now-button {
     min-width: 53px;
@@ -1358,9 +1297,6 @@ body.full #nav {
 .columns > * {
   min-width: 0;
 }
-.screen-head {
-  display: none;
-}
 .carry-model,
 #analytics > div:not(.segment) {
   padding: 16px;
@@ -1372,7 +1308,7 @@ body.full #nav {
   border: 0;
   color: var(--ink);
   background: radial-gradient(ellipse at center, var(--wash), var(--surface) 71%);
-  height: clamp(282px, 75vw, 405px);
+  height: clamp(232px, 65vw, 405px);
   cursor: grab;
 }
 .center {
@@ -1429,7 +1365,10 @@ body.full #nav {
   box-shadow: 0 1px 5px #0001;
 }
 #basis {
-  width: auto;
+  width: 13rem;
+  height: 45px;
+  line-height: normal;
+  padding: 0 10px;
   max-width: calc(100% - 54px);
   border: 0;
   background: var(--wash);
@@ -1690,7 +1629,7 @@ dialog .field {
   background: white;
   box-shadow: 0 1px 4px #0002;
 }
-.trip-choice[aria-checked='true'] i { background: #2066e6; }
+.trip-choice[aria-checked='true'] i { background: var(--action); }
 .trip-choice[aria-checked='true'] i::before { transform: translateX(18px); }
 .choice[aria-pressed='true'] {
   color: var(--accent);
@@ -1702,7 +1641,7 @@ dialog .field {
   min-height: 47px;
   border-radius: 14px;
   font-weight: 610;
-  background: #2066e6;
+  background: var(--action);
   color: white;
   margin: 16px 0 9px;
 }
@@ -1751,7 +1690,7 @@ dialog .field {
     font-size: 0.94rem;
   }
   .clock {
-    gap: 0;
+    gap: 4px;
   }
   #analytics > div:not(.segment),
   .carry-model {
@@ -1775,7 +1714,7 @@ dialog .field {
     width: calc(100% - 14px);
   }
   #nav button {
-    font-size: 0.62rem;
+    font-size: 11px;
   }
 }
 @media (min-width: 800px) {
@@ -1820,14 +1759,6 @@ dialog .field {
 @keyframes pop {
   from {
     transform: scale(0.65);
-  }
-}
-@keyframes wave {
-  from {
-    transform: translateX(-48%) rotate(-3deg);
-  }
-  to {
-    transform: translateX(-4%) rotate(3deg);
   }
 }
 @keyframes bob {
@@ -1887,13 +1818,6 @@ body {
 main {
   padding-bottom: 24px;
 }
-#nav {
-  position: relative;
-  inset: auto;
-  transform: none;
-  flex: none;
-  margin: 7px auto var(--bottom);
-}
 body.full #viewport {
   overflow: hidden;
 }
@@ -1913,8 +1837,7 @@ body.full #viewport {
     padding: 5px 0 12px;
   }
   .subhead:has(.scenario) {
-    align-items: flex-start;
-    flex-direction: column;
+    align-items: center;
     padding-bottom: 7px;
   }
   .subhead:has(.scenario) h1 {
@@ -2052,7 +1975,7 @@ body.full #viewport {
 }
 
 @media (max-height: 520px) and (pointer: coarse) {
-  body:has(input:focus:not([type='checkbox'], [type='range'])) #nav {
+  body:has(textarea:focus, input:focus:not([type='checkbox'], [type='range'])) #nav {
     display: none;
   }
 }
@@ -2197,8 +2120,229 @@ dialog:has(#activity-form) {
   scroll-padding-bottom: 70px;
 }
 
-.water-shortcut .quick {margin-top:10px;}
-.quick button {min-height:44px;white-space:nowrap;padding:0 3px}
-.quick button[data-ml="250"] {background:color-mix(in srgb,var(--aqua) 18%,var(--surface))}
+.water-shortcut .quick { margin-top: 0 }
+.quick button { min-height: 44px; min-width: 0; padding: 0 3px; line-height: 1.2 }
 .routine-line {margin:6px 0 12px}
 #why summary {min-height:44px;display:flex;align-items:center}
+
+#save-warning {
+  padding: calc(env(safe-area-inset-top) + 8px) 16px 8px;
+  color: var(--warning);
+  background: var(--surface);
+  font-size: .92rem;
+  text-align: center;
+}
+#save-warning button { color: var(--accent); padding-inline: 10px }
+
+.water-next {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+  width: 100%;
+  margin-top: 5px;
+  min-height: 44px;
+  color: var(--muted);
+  text-align: right;
+  font-size: .84rem;
+  font-variant-numeric: tabular-nums;
+}
+.water-next strong { margin-right: auto; color: var(--ink); font-size: .98rem }
+.day-end { text-align: center; color: var(--muted); padding: 20px 0 }
+.day-info { white-space: normal; gap: 8px }
+.day-info button { flex-shrink: 0 }
+.day-bar .segment button { min-width: 0; padding-inline: 2px }
+#timeline .row-main small { overflow-wrap: anywhere }
+.when time { font-variant-numeric: tabular-nums }
+@media (max-width: 370px) {
+  .now-button svg { display: none }
+  .now-button { min-width: 44px }
+  .routine-line > button { gap: 6px; font-size:.82rem }
+  .routine-line > button span { font-size: .76rem }
+}
+
+.chart-empty { padding: 20px 0; max-width: 42ch; margin-inline: auto }
+.subhead [data-action="today"] { min-height: 44px; min-width: 44px }
+@media (max-width: 380px) {
+  .week { margin-inline: -10px }
+  .week button { min-height: 58px }
+}
+
+/* Daily actions share one progress surface. */
+#home .progress { border-radius: 22px 22px 0 0; box-shadow: none; border: 0; background: var(--surface) }
+#home .water-shortcut {
+  margin: 0;
+  padding: 0 clamp(10px, 3vw, 18px) 14px;
+  background: var(--surface);
+  border-radius: 0 0 22px 22px;
+}
+#home .water-next { margin: 0; border-top: 1px solid var(--line); font-size: .82rem }
+#home .water-next strong { font-size: .93rem; white-space: nowrap }
+#home .home-details { margin-top: 16px }
+#home .quick button { font-size: clamp(.74rem, 3.3vw, .92rem); }
+#home .routine-line { margin-block: 7px 0; border: 0 }
+#home .review-dose { min-height: 44px; border-top: 1px solid var(--line) }
+#timeline .day-info { border-bottom: 1px solid var(--line) }
+#timeline .moment.current .when span {
+  color: var(--accent);
+  font-weight: 650;
+  background: var(--wash);
+  border-radius: 7px;
+  padding: 4px 8px;
+}
+#timeline .moment.finished .when { color: var(--muted) }
+#timeline .moment.finished .when:before { background: var(--aqua) }
+#timeline .moment .dose.done .glyph { background: none }
+
+#carry .compartment .qty.filled {
+  color: var(--part);
+  background: color-mix(in srgb, var(--part) 12%, transparent);
+  padding: 5px 10px;
+  border-radius: 10px;
+  font-weight: 650;
+}
+#carry .part-label small { display: block; margin-top: 4px; line-height: 1.4 }
+#carry .carry-model { padding-bottom: 6px }
+#carry .model { height: clamp(216px, 60vw, 395px) }
+#carry .carry-model .caption { margin-top: 0; font-size: .8rem }
+#carry .layout { gap: 12px }
+
+/* Primary destinations and secondary chart modes have different shapes. */
+#analysis-tabs { margin-bottom: 14px }
+#kinetics > .segment, #hydration .h-modes {
+  background: none;
+  padding: 0;
+  border-radius: 0;
+  border-bottom: 1px solid var(--line);
+  gap: 0;
+}
+#kinetics > .segment button, #hydration .h-modes button {
+  background: none;
+  border-radius: 0;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding-inline: 2px;
+  font-size: clamp(.75rem, 3.4vw, .92rem);
+}
+#kinetics > .segment button[aria-pressed=true], #hydration .h-modes button[aria-pressed=true] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+#kinetics #basis-note { font-size: .8rem; line-height: 1.45 }
+#hydration .water-head { align-items: flex-start }
+#water-summary { flex: 1; min-width: 0 }
+.water-stats { display: grid; grid-template-columns: 1fr 1fr; gap: 5px }
+.water-stats span { font-size: .8rem; color: var(--muted) }
+.water-stats strong {
+  display: block;
+  font-variant-numeric: tabular-nums;
+  font-size: clamp(1.12rem, 5vw, 1.52rem);
+  letter-spacing: -.03em;
+}
+.water-stats > div:first-child strong { color: var(--aqua) }
+#water-summary .h-next { margin: 10px 0 0; font-size: .86rem }
+#history .week-title { font-size: .85rem; margin: 20px 0 7px }
+#history .weekly { padding: 12px 0; border: 0; background: var(--wash); border-radius: 15px }
+#history .weekly b { font-size: clamp(.86rem, 3.7vw, 1.1rem); margin-top: 4px }
+#history .week button[aria-pressed=true] { background: var(--accent); color: var(--bg) }
+#history .week button[aria-pressed=true] small { color: inherit }
+#history .daily-log { border-top: 1px solid var(--line); padding-top: 15px; margin-top: 22px }
+#settings .preferences { margin-bottom: 14px }
+#settings .preferences h2 { font-size: 1rem; padding-block: 12px }
+#settings .preferences .segment { margin-bottom: 10px }
+@media(max-width:600px) {
+  .subhead:has(.scenario) { flex-flow: row wrap; align-items: center; gap: 0 10px }
+  .subhead .scenario { max-width: 100%; font-size: .85rem }
+
+}
+
+#timeline .now-button { display: grid; gap: 1px; justify-items: center; line-height: 1.15 }
+.now-button time { color: var(--muted); font-size: .75rem; font-weight: 530; white-space: nowrap }
+#history .week button[aria-pressed=true] b { background: conic-gradient(var(--aqua) var(--progress), var(--line) 0) }
+#history .week button[aria-pressed=true] b:after { inset: 3px }
+
+/* Common navigation and compact daily overview */
+.back-heading { display:flex; align-items:center; gap:4px; margin-left:-10px }
+.back-heading button { display:grid; place-items:center; width:44px; color:var(--accent) }
+.back-heading h1 { font-size:clamp(1.46rem,6.8vw,2rem) }
+.clock button { background:var(--surface); color:var(--accent); border:1px solid var(--shine) }
+.clock [data-go=carry] { padding-inline:12px }
+body[data-page=home] #mast { min-height:0; padding-bottom:18px }
+.hero-copy { padding-top:clamp(12px,3vw,26px) }
+.hero-copy h1 { margin-bottom:10px; letter-spacing:-.049em }
+.hero-copy .scenario {
+  background:color-mix(in srgb,var(--accent) 11%,var(--bg));
+  color:var(--accent); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 15%, transparent);
+  max-width:73%; text-align:left; padding-inline:13px;
+}
+.hero-copy .scenario svg { flex:none }
+.molecule { top:10%; right:2%; width:min(29vw,132px) }
+#home .ring { background:transparent }
+#home .ring circle:first-child { opacity:.17 }
+#home .ring circle + circle[stroke-dasharray="0 100"] { stroke:transparent }
+#home .progress button { padding:0 4px; gap:clamp(6px,2vw,14px) }
+#home .progress strong { font-weight:670; letter-spacing:-.04em }
+#home .water-next { padding-inline:2px; justify-content:space-between; font-size:clamp(.78rem,3.4vw,.93rem) }
+#home .water-next strong { font-weight:570; font-size:inherit; color:var(--muted) }
+#home .water-next span { color:var(--ink); font-weight:550 }
+#home .water-next svg { color:var(--accent); flex:none }
+#home .quick button { color:var(--aqua); background:color-mix(in srgb,var(--aqua) 10%,var(--surface)); border-radius:12px }
+#home .quick button:last-child { color:var(--accent); background:var(--wash); flex: .94 }
+#home .routine-line > button:first-child { gap:7px; padding-inline:3px }
+.routine-line svg { flex:none; color:var(--muted) }
+#home .review-dose {
+  border:none; border-radius:13px; padding:9px 12px;
+  background:color-mix(in srgb,var(--warning) 9%,transparent); color:var(--warning);
+}
+#home .review-dose svg { color:inherit }
+#home .review-dose svg:last-child { margin-left:auto }
+#home .next-title { flex-wrap:wrap; gap:3px 8px; margin-bottom:6px }
+.next-title time { font-size:.9rem; font-weight:650; color:var(--accent) }
+.next-title time span { color:var(--muted); font-size:.82rem; font-weight:500 }
+#home .day-status { margin-top:16px; padding:0 16px }
+#home .next-doses .log-button, #timeline .log-button:not([aria-pressed=true]) { min-height:44px; border-radius:14px; color:var(--accent) }
+#nav button[aria-current] { background:color-mix(in srgb,var(--accent) 15%,transparent); border-radius:20px }
+#settings #phone { border:0; margin:0 }
+#analysis-tabs { background:var(--surface) }
+#analysis-tabs button[aria-pressed=true] { background:var(--wash); box-shadow:none }
+#analytics .segment button, #timeline .segment button, #settings .segment button { font-weight:590 }
+#analytics #analysis-tabs button { font-size:clamp(.82rem,3.7vw,.96rem) }
+#timeline .day-bar { padding-top:4px }
+#timeline .day-info { margin-bottom:9px }
+#timeline .when time { font-weight:650 }
+@media (max-width:359px) {
+  #home .progress button > span + span { font-size:.71rem }
+  #home .progress strong { font-size:1.18rem }
+  #home .ring { width:42px }
+  #home .quick { gap:4px }
+  #home .routine-line > button:first-child svg { display:none }
+  #home .next-title h2 { font-size:1.09rem }
+  .next-title time { font-size:.82rem }
+  .next-title time span { font-size:.76rem }
+  .hero-copy .scenario { max-width:78%; padding-inline:10px }
+  .molecule { width:25vw; right:0 }
+  #basis { font-size:.82rem }
+}
+@media (min-width:800px) {
+  body[data-page=home] main { max-width:900px }
+  .hero-copy { padding-top:18px }
+  .molecule { right:6%; top:0 }
+  #home .water-next { min-height:50px }
+  #home .progress { padding-block:20px }
+  #home .progress button > span + span { font-size:1rem }
+  #home .quick button { min-height:50px }
+  #home .routine-line > button { min-height:50px }
+}
+
+select, #nutrition select { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif; line-height:1.25 }
+#home .water-shortcut { background:linear-gradient(108deg,color-mix(in srgb,var(--surface) 92%,var(--aqua)),var(--surface) 95%) }
+#home .water-next { border-top:0 }
+#home .progress button > span + span { line-height:1.5 }
+#home .routine-line > button span { font-size:clamp(.78rem,3.5vw,.93rem) }
+#home .review-dose { font-weight:560 }
+#timeline .day-bar .segment { background:var(--surface) }
+#settings .segment { background:var(--bg) }
+#analytics .expanded #basis { max-width:calc(100% - 58px) }
+@media(min-width:800px) {
+  #home .quick { gap:12px }
+  #home .water-next { padding-inline:8px }
+}

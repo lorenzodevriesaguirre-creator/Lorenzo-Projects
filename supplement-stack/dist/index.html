@@ -3,20 +3,21 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-    <meta name="theme-color" content="#081322" />
+    <meta name="theme-color" content="#0b1019" />
     <meta name="apple-mobile-web-app-title" content="Lorenzo Stack" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <link rel="manifest" href="manifest.webmanifest" />
-    <link rel="apple-touch-icon" href="icon-192.png?v=7a" />
-    <link rel="icon" href="icon-192.png?v=7a" />
+    <link rel="apple-touch-icon" href="icon-192.png?v=7e" />
+    <link rel="icon" href="icon-192.png?v=7e" />
     <title>Lorenzo Supplement Stack</title>
-    <link rel="stylesheet" href="style.css?v=7a" />
-    <link rel="stylesheet" href="nutrition.css?v=7a" />
-    <script type="module" src="app.js?v=7a"></script>
+    <link rel="stylesheet" href="style.css?v=8a" />
+    <link rel="stylesheet" href="nutrition.css?v=8a" />
+    <script type="module" src="app.js?v=8a"></script>
   </head>
   <body>
-    <div id="launch"><img src="icon-192.png?v=7a" width="88" alt="" />Lorenzo Stack</div>
+    <div id="launch"><img src="icon-192.png?v=7e" width="88" alt="" />Lorenzo Stack</div>
+    <div id="save-warning" role="alert" hidden></div>
     <div id="viewport">
       <main id="app">
         <header id="mast"></header>
@@ -34,7 +35,7 @@
       </main>
     </div>
     <nav id="nav" aria-label="Main"></nav>
-    <dialog id="sheet"></dialog>
+    <dialog id="sheet" aria-labelledby="sheet-title"></dialog>
     <div id="toast" role="status" aria-live="polite"></div>
   </body>
 </html>

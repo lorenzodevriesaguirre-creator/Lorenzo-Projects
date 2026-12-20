@@ -16,7 +16,7 @@ export const notificationSettings = `<details id="phone">
   <label class="option" id="foreground-option"><input type="checkbox" id="reminders">In-app supplement alerts</label>
 </details>`;
 
-export function setupPhone(plan, notify) {
+export function setupPhone(plan, notify, canSync = () => true) {
   const capable = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
   const ios =
     /iPad|iPhone|iPod/.test(navigator.userAgent) ||
@@ -77,7 +77,13 @@ export function setupPhone(plan, notify) {
     retry,
     busy = false;
   function sync(force = false) {
-    if (!on() || !capable || needsIcon || busy) return sequence;
+    if (!canSync() || !on() || !capable || needsIcon || busy) return sequence;
+    if (navigator.onLine === false) {
+      last = '';
+      clearTimeout(retry);
+      status('Offline', 'Your last synced reminders may still arrive. Reconnect to update them.');
+      return sequence;
+    }
     const snapshot = plan(choices);
     const serialized = JSON.stringify(snapshot);
     if (!force && serialized === last) return sequence;
@@ -88,12 +94,12 @@ export function setupPhone(plan, notify) {
     status('Syncing', 'Saving reminder times…');
     sequence = sequence
       .then(async () => {
-        if (rev !== revision || !on()) return;
+        if (rev !== revision || !on() || !canSync()) return;
         if (Notification.permission !== 'granted') throw Error('permission');
         const sub = await readSubscription();
         if (!sub) throw Error('permission');
         await request('sync', { ...snapshot, subscription: sub, rev });
-        if (rev === revision) status('On', 'Synced. Logged and skipped items stay quiet.');
+        if (rev === revision && navigator.onLine !== false) status('On', 'Synced. Logged and skipped items stay quiet.');
       })
       .catch((error) => {
         if (rev !== revision) return;
@@ -103,6 +109,8 @@ export function setupPhone(plan, notify) {
           localStorage.setItem(prefKey, JSON.stringify(choices));
           paint();
           status('Off', 'Check notification access in Settings, then enable again.');
+        } else if (navigator.onLine === false) {
+          status('Offline', 'Reconnect to sync your changes.');
         } else {
           status('Retry', 'Check your connection. Changes haven’t synced yet.');
           notify('Reminders haven’t synced. Reconnect to update.');
@@ -188,6 +196,7 @@ export function setupPhone(plan, notify) {
     lock(true);
     try {
       await sequence;
+      if (!last || !on() || !canSync() || navigator.onLine === false) return;
       await request('test');
       status('On', 'Test sent. Check Notification Center.');
     } catch {
@@ -196,6 +205,7 @@ export function setupPhone(plan, notify) {
       lock(false);
     }
   };
+  window.addEventListener('offline', () => sync(true));
   window.addEventListener('online', () => sync(true));
   document.addEventListener('visibilitychange', () => {
     if (!document.hidden) sync(true);

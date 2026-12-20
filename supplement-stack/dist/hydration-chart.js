@@ -1,5 +1,5 @@
-import { time, quantity } from './data.js?v=7a';
-import { displayMl, foodTotal, intakeSnapshot, periodTime, waterTotal } from './hydration-plan.js?v=7a';
+import { time, quantity } from './data.js?v=7e';
+import { displayMl, foodTotal, intakeSnapshot, periodTime, waterTotal } from './hydration-plan.js?v=7e';
 
 const labels = {
   water: 'Plain water',
@@ -198,15 +198,18 @@ export function chartReadout(mode, plan, day, minute) {
     ...plan.water.map((item) => ({
       at: item.at,
       to: item.to,
-      text: `${periodTime(item)} · ${item.logged ? 'Logged' : 'Planned'} ${displayMl(item.ml)} water${item.kind === 'as-needed' ? ' (example, as needed)' : ''}`,
+      when: periodTime(item),
+      text: `${item.logged ? 'Logged' : 'Planned'} ${displayMl(item.ml)} water${item.kind === 'as-needed' ? ' (example, as needed)' : ''}`,
     })),
     ...plan.meals.map((item) => ({
       at: item.at,
-      text: `${time(item.at)} · ${item.name} · ${displayMl(foodTotal([item]))} estimated`,
+      when: time(item.at),
+      text: `${item.name} · ${displayMl(foodTotal([item]))} estimated`,
     })),
     ...plan.markers.map((item) => ({
       at: item.at,
-      text: `${time(item.at)} · ${item.doses.map((dose) => `${dose.name} ${quantity(dose.amount, dose.supplement)}`).join(', ')}`,
+      when: time(item.at),
+      text: `${item.doses.map((dose) => `${dose.name} ${quantity(dose.amount, dose.supplement)}`).join(', ')}`,
     })),
   ];
   const distance = (item) =>
@@ -214,8 +217,14 @@ export function chartReadout(mode, plan, day, minute) {
       ? 0
       : Math.min(Math.abs(item.at - minute), Math.abs((item.to ?? item.at) - minute));
   const closest = Math.min(...items.map(distance));
-  return items
-    .filter((item) => distance(item) === closest)
-    .map((item) => item.text)
-    .join('<br>');
+  const groups = new Map();
+  for (const item of items) {
+    if (distance(item) !== closest) continue;
+    if (!groups.has(item.when)) groups.set(item.when, []);
+    groups.get(item.when).push(item.text);
+  }
+  return Array.from(groups, ([when, entries]) => {
+    const prefix = when === time(minute) ? '' : when + ' · ';
+    return prefix + entries.join('<br>');
+  }).join('<br>');
 }

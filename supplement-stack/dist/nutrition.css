@@ -1,11 +1,3 @@
-#nav {
-  grid-template-columns: repeat(6, minmax(0, 1fr));
-  width: min(calc(100% - 16px), 550px);
-}
-#nav button {
-  min-width: 0;
-  font-size: clamp(9px, 2.65vw, 11px);
-}
 #nutrition {
   font-size: 15px;
   font-variant-numeric: tabular-nums;
@@ -87,7 +79,7 @@
 }
 .ntabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   background: var(--rail);
   border-radius: 15px;
   padding: 3px;
@@ -103,33 +95,6 @@
   color: var(--ink);
   box-shadow: 0 1px 6px #0002;
   border-radius: 12px;
-}
-.nenergy {
-  display: grid;
-  grid-template-columns: 2fr 3fr;
-  gap: 16px;
-  align-items: center;
-  padding: 6px 0;
-}
-.nring {
-  aspect-ratio: 1;
-  width: min(100%, 126px);
-  padding: 9px;
-  border-radius: 50%;
-  margin: auto;
-}
-.nring div {
-  display: flex;
-  flex-direction: column;
-  justify-content: center;
-  align-items: center;
-  background: var(--surface);
-  height: 100%;
-  border-radius: 50%;
-  letter-spacing: -0.04em;
-}
-.nring b {
-  font-size: clamp(18px, 5.5vw, 25px);
 }
 .ndot {
   display: inline-block;
@@ -274,13 +239,6 @@
   #nutrition .nbox {
     padding-inline: 10px;
   }
-  .nenergy {
-    gap: 9px;
-    font-size: 13px;
-  }
-  .nring {
-    padding: 6px;
-  }
   #nutrition .nline {
     gap: 4px;
   }
@@ -348,20 +306,18 @@ body[data-page='nutrition'] #mast {
   width: 44px;
 }
 #nutrition .ntabs {
-  background: color-mix(in srgb, var(--surface), var(--line) 30%);
+  background: var(--surface);
   margin: 9px 0 16px;
 }
 #nutrition .ntabs button {
-  min-height: 40px;
+  min-height: 44px;
   font-size: 14px;
 }
 #nutrition .ntabs .nactive {
   background: var(--wash);
-  box-shadow: 0 1px 4px #0002;
-  color: var(--ink);
-}
-:root[data-theme='light'] #nutrition .ntabs .nactive {
-  background: white;
+  box-shadow: none;
+  color: var(--accent);
+  font-weight: 700;
 }
 #nutrition .day-nav {
   justify-content: center;
@@ -444,14 +400,11 @@ body[data-page='nutrition'] #mast {
   margin: 10px 0 20px;
 }
 #nutrition button.primary {
-  background: #2767dd;
+  background: var(--action);
   color: white;
   min-height: 49px;
   font-weight: 650;
   border-radius: 15px;
-}
-:root[data-theme='dark'] #nutrition button.primary {
-  background: #3777ee;
 }
 #nutrition .log-actions button {
   margin: 0;
@@ -750,11 +703,13 @@ body[data-page='nutrition'] #mast {
   justify-content: flex-start;
 }
 #nutrition .meal-evidence a {
+  overflow-wrap: anywhere;
   font-size: 13px;
   min-height: 34px;
   padding: 0;
 }
 #nutrition .nassumption {
+  margin: 4px 0 10px;
   font-size: 14px;
   line-height: 1.4;
 }
@@ -830,6 +785,7 @@ body[data-page='nutrition'] #mast {
   margin-bottom: 6px;
 }
 #nutrition .eaten {
+  margin-top: 14px;
   display: grid;
   grid-template-columns: 116px 1fr;
   align-items: center;
@@ -917,3 +873,89 @@ body[data-page='nutrition'] #mast {
     display: none;
   }
 }
+
+#nutrition .planning {margin-top: 10px; font-variant-numeric: tabular-nums;}
+#nutrition .planning summary {padding: 12px 0; font-size: 15px; cursor: pointer;}
+#nutrition .planning p {font-size: 13px; line-height: 1.45;}
+
+#nutrition .energy-count small { text-align: right; line-height: 1.4 }
+#nutrition .nmetric h3 { font-size: .92rem; margin: 15px 0 6px }
+#nutrition .nmetric .nline > span, #nutrition .nmeal b, #nutrition .nlist .nline { overflow-wrap: anywhere }
+#nutrition .nmetric .nline strong { flex-shrink: 0 }
+#nutrition .menu-mode:empty { display: none }
+
+#nutrition .nmetric > summary::after { display: none }
+
+#nutrition .day-nav { margin-block: 4px; justify-content: space-between }
+#nutrition .day-nav strong { font-size: .92rem; font-weight: 580 }
+#nutrition .day-nav + .diary-energy {
+  background: var(--surface);
+  border-radius: 20px;
+  padding: 16px;
+  margin: 0 0 14px;
+}
+#nutrition .entry-action {
+  margin-left: auto;
+  flex-shrink: 0;
+  color: var(--accent);
+  font-size: .88rem;
+  font-weight: 580;
+  font-variant-numeric: tabular-nums;
+}
+#nutrition .nutrient-person {
+  font-size: .88rem;
+  color: var(--muted);
+  margin: 16px 0 4px;
+}
+#nutrition .coverage-key summary { font-size: .85rem; color: var(--accent); font-weight: 550 }
+#nutrition .coverage-key { margin: 0 }
+#nutrition .nmetric .ncompare strong { color: var(--ink); font-variant-numeric: tabular-nums }
+#nutrition .nmetric .nbar { height: 6px; margin-block: 9px }
+#nutrition .nmetric summary { padding-block: 14px }
+#nutrition .nmetric .nline b { font-size: 1rem }
+#nutrition .nmeal .nopen > span:not(.entry-action) { min-width: 0 }
+
+#nutrition .diary-heading button { width:auto; gap:7px; padding-inline:10px; background:var(--surface); border-radius:14px }
+#nutrition .ntabs { margin:12px 0 6px }
+#nutrition .diary-date { display:flex; align-items:center; gap:8px; font-weight:590; font-size:.94rem; min-height:44px; position:relative; color:var(--ink); cursor:pointer }
+#nutrition .diary-date svg { color:var(--accent) }
+#nutrition #nt-date { position:absolute; inset:0; width:100%!important; margin:0; opacity:0; cursor:pointer }
+#nt-date::-webkit-calendar-picker-indicator { position:absolute; inset:0; opacity:0; width:100%; height:100%; cursor:pointer }
+#nutrition .diary-date:focus-within { outline:2px solid var(--accent) }
+#nutrition .macro-detail { margin:14px 0 -8px; border-top:1px solid var(--line) }
+#nutrition .macro-detail > summary { color:var(--accent); padding:0; font-weight:610 }
+#nutrition .macro-detail .nbox { padding:0; background:none }
+#nutrition .day-nav + .diary-energy { background:linear-gradient(120deg,color-mix(in srgb,var(--accent) 8%,var(--surface)),var(--surface) 80%) }
+#nutrition .energy-count b { font-variant-numeric:tabular-nums; font-weight:670 }
+#nutrition .energy-strip { height:7px; gap:2px }
+#nutrition .nmeal .nquick { border-radius:14px; min-width:55px }
+#nutrition .log-actions button { gap:5px }
+#nutrition .shortcuts button { min-height:50px }
+#nutrition .attachments { gap:8px }
+#nutrition .composer { border-radius:19px }
+#nutrition .privacy summary { font-weight:530 }
+#nutrition .nopen, #nutrition .nmeal { min-height:64px }
+#nutrition .day-nav button { border-radius:12px }
+#nutrition .slot-select label { flex-wrap:wrap; justify-content:flex-end; gap:0 }
+#nutrition .slot-select input { width:auto; flex:1; min-width:90px; }
+@media(max-width:359px){
+  #nutrition .energy-facts > div + div { padding-left:8px }
+  #nutrition .energy-facts { gap:5px }
+  #nutrition .energy-facts b { font-size:16px }
+  #nutrition .log-actions .nchip { flex-basis:52% }
+}
+
+#nutrition .log-actions .nchip { background:var(--wash); flex-basis:55% }
+#nutrition .diary-heading h1 { font-size:clamp(1.65rem,7.5vw,2rem) }
+#nutrition .nbox.composer .attachments { justify-content:space-between; gap:12px }
+#nutrition .composer .attachments label { flex:1; justify-content:center; padding:8px; min-height:44px; border-radius:12px; background:var(--wash); display:flex;align-items:center; gap:7px }
+#nutrition .energy-count { line-height:1.1 }
+#nutrition .slot-select { margin-block:10px }
+#nutrition .slot-select select { background:var(--wash); padding-inline:10px }
+#nutrition .privacy { margin-top:6px }
+#nutrition .sub-nav button { background:var(--surface); border-radius:14px }
+#nutrition .nfields select { padding-inline:6px }
+#nutrition .nmeal .nopen { gap:10px }
+#nutrition .nmeal .nopen small { line-height:1.5 }
+#nutrition .nbox .nquick { border-radius:14px; background:var(--wash) }
+#nutrition .nmetric summary { cursor:pointer }

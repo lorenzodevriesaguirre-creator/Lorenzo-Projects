@@ -6,7 +6,7 @@ import {
   settings,
   timings,
   waterTotal,
-} from './hydration-plan.js?v=7a';
+} from './hydration-plan.js?v=7e';
 
 export const isoTime = (minute) =>
   `${String(Math.floor(minute / 60) % 24).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
