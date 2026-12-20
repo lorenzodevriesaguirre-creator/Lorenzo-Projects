@@ -36,9 +36,9 @@ import {
 
 import { icon } from './visual.js?v=7e';
 import { requestMeal, connected, planningEstimate, kcalRange, cleanLink } from './meal-review.js?v=7e';
-import { shift } from './store.js?v=7e';
+import { shift, cleanDate, parseDate } from './store.js?v=7e';
 import { dayKey } from './data.js?v=7e';
-const tabs = { meals: 'Diary', analysis: 'Insights', coverage: 'Nutrients', library: 'Saved' };
+const tabs = { meals: 'Diary', coverage: 'Nutrients' };
 const macros = ['protein', 'carbs', 'fat'];
 const paints = ['var(--aqua)', 'var(--accent)', 'var(--warning)'];
 const title = (k) => nutrients[k][0];
@@ -71,8 +71,6 @@ function energy(items) {
     ? `≈${Math.round(estimate.upper)} kcal${estimate.partial ? '*' : ''}`
     : `${value == null ? '—' : Math.round(value)} kcal${partial && value != null ? '*' : ''}`;
 }
-const summary = (items) =>
-  `${energy(items)} · ${macros.map((k, i) => 'PCF'[i] + ' ' + amount(items, k)).join('  ')} g`;
 const bars = (v, color = 'var(--accent)', marker = 0) =>
   `<span class="nbar"><i style="width:${Math.min(100, v || 0)}%;background:${color}"></i>${marker ? `<b style="left:${marker}%"></b>` : ''}</span>`;
 const link = (href, name) => `<a target="_blank" rel="noopener noreferrer" href="${href}">${name}</a>`;
@@ -103,18 +101,6 @@ ${Object.entries({
   .map(([label, url]) => link(url, label))
   .join('')}`,
 );
-function energyPanel(items, label) {
-  const values = macros.map((k, i) => (nutritionSum(items, k).value || 0) * [4, 4, 9][i]);
-  const sum = values.reduce((a, b) => a + b, 0);
-  const stops = values.map((v) => (100 * v) / sum);
-  const fill = sum
-    ? `conic-gradient(var(--aqua) ${stops[0]}%,var(--accent) 0 ${stops[0] + stops[1]}%,var(--warning) 0)`
-    : 'var(--line)';
-  return `<div class="nenergy">
-    <div class="nring" style="background:${fill}"><div><b>${energy(items).replace(' kcal', '')}</b><small>kcal</small></div></div>
-    <div><small>${label}</small>${macros.map((k, i) => row(`<i class="ndot" style="background:${paints[i]}"></i>${title(k)}`, amount(items, k) + ' g')).join('')}</div>
-    </div>`;
-}
 const pct = (v) => (v == null ? '—' : n(Math.round(v * 10) / 10) + '%');
 function nutrientRow(r, mode, only, items) {
   const { id, label, unit, food, sup, total, target, personal, ul, percent } = r;
@@ -153,7 +139,7 @@ function nutrientRow(r, mode, only, items) {
     ${r.review ? '<p class="nwarn">The recorded amount reaches the upper limit. Review the source and serving size with a clinician.</p>' : ''}
     </details>`;
 }
-function analysis(record, state, profile) {
+function analysis(record, profile) {
   const { items, meals } = dayFoods(record);
   const ref = references(profile);
   const sum = (k) => nutritionSum(items, k).value;
@@ -179,8 +165,7 @@ function analysis(record, state, profile) {
       ]),
       nutrients[keys[0]][1],
     );
-  return `${energyPanel(items, 'Food logged today')}
-    <div class="nbox">${macros
+  return `<div class="nbox">${macros
       .map((k, i) => {
         const v = sum(k),
           share = kcal && v != null ? ((v * [4, 4, 9][i]) / kcal) * 100 : null;
@@ -208,24 +193,7 @@ function analysis(record, state, profile) {
     }</div>
     <div class="nbox">${fold('Fatty acids', fatRows(['sat', 'mono', 'poly', 'trans', 'ala', 'la']) + fatRows(['epa', 'dha']))}
     ${fold('Dietary water · ' + n(meals.reduce((a, m) => a + m.milk + m.solid, 0)) + ' ml', meals.map((m) => row(mealTitle(m.id), m.milk + ' ml milk + ' + m.solid + ' ml food' + (m.unknown ? '*' : ''))).join('') + btn('water', 'Open hydration'))}
-    ${fold(
-      'History · logged days',
-      Object.entries(state.hdays)
-        .filter(([, r]) => Object.keys(r.meals).length)
-        .sort(([a], [b]) => b.localeCompare(a, undefined, { numeric: true }))
-        .slice(0, 28)
-        .map(([key, r]) =>
-          fold(
-            row(key, energy(dayFoods(r).items)),
-            summary(dayFoods(r).items) +
-              Object.values(r.meals)
-                .map((m) => row(esc(m.recipe?.name || mealTitle(m.id)), energy(m.recipe?.items || [])))
-                .join(''),
-          ),
-        )
-        .join('') || '<p>No recorded meals yet.</p>',
-    )}
-    ${referenceLinks}</div>`;
+    </div>`;
 }
 export function nutritionView(root, api) {
   let view = 'meals',
@@ -338,7 +306,7 @@ export function nutritionView(root, api) {
     return `<details class="planning"><summary>${title}</summary>${rows.map((r) => r.line).join('')}
     <p>Usual → displayed high estimate. Macros and nutrient coverage use usual portions. Modelled 80th percentile using a triangular range from low, usual and high portion sizes. This assumes portions vary together. Actual odds are unknown. * Partial data.</p></details>`;
   }
-  function dayOverview(items, label) {
+  function dayOverview(items, label, breakdown) {
     const values = macros.map((key, i) => (nutritionSum(items, key).value || 0) * [4, 4, 9][i]);
     const sum = values.reduce((a, b) => a + b, 0);
     const total = nutritionSum(items, 'kcal');
@@ -355,7 +323,8 @@ export function nutritionView(root, api) {
       <div class="energy-count"><b>${display}</b><span>kcal${total.partial ? '*' : ''}</span><small>${high ? `High estimate<br>Usual · ${Math.round(total.value).toLocaleString('en-US')} kcal` : label}</small></div>
       <div class="energy-strip" aria-hidden="true">${sum ? values.map((value, i) => (value ? `<i style="flex:${value};background:${paints[i]}"></i>` : '')).join('') : ''}</div>
       <div class="energy-facts">${macros.map((key, i) => `<div><small><i class="ndot" style="background:${paints[i]}"></i>${['Protein', 'Carbs', 'Fat'][i]}</small><b>${items.length ? amount(items, key) : '0'} g</b></div>`).join('')}</div>
-      ${incomplete ? '<small>* Partial total · — unknown</small>' : ''}${planningView(items)}</div>`;
+      ${incomplete ? '<small>* Partial total · — unknown</small>' : ''}${planningView(items)}
+      ${breakdown ? `<details class="macro-detail"><summary>Macro & meal breakdown</summary>${breakdown}</details>` : ''}</div>`;
   }
   function overview() {
     const { date, water, record, day, state } = ctx();
@@ -414,15 +383,15 @@ export function nutritionView(root, api) {
       month: 'short',
     });
     return `<div class="day-nav">${btn('past', icon('back', 17) + '<span class="sr-only">Previous day</span>')}
-       <strong>${history ? dateText : 'Today, ' + dateText}</strong>
+       <label class="diary-date">${icon('calendar',16)}${history ? dateText : 'Today, ' + dateText}<input type="date" aria-label="Choose diary date" id="nt-date" max="${cleanDate(date)}" value="${cleanDate(focus)}"></label>
        ${history ? btn('next', icon('next', 17) + '<span class="sr-only">Next day</span>') : '<span></span>'}</div>
-      ${dayOverview(items, meals.length ? meals.length + (meals.length === 1 ? ' entry' : ' entries') : 'Logged')}
+      ${dayOverview(items, meals.length ? meals.length + (meals.length === 1 ? ' entry' : ' entries') : 'No entries', !history && items.length ? analysis(record, profile()) : '')}
       ${
         history
           ? btn('today', 'Back to today', '', 'nchip')
           : `<div class="log-actions">
         ${btn('add', icon('add', 19) + 'Log meal', '', 'primary')}
-        ${btn('snack', icon('add', 16) + 'Snack', '', 'nchip')}
+        ${btn('library', icon('meal', 17) + 'Saved', '', 'nchip')}
       </div>`
       }
       ${high.length ? btn('alerts', icon('info', 16) + 'Review ' + high.map((x) => x.label).join(', ') + icon('next', 14), '', 'review-link') : ''}
@@ -520,7 +489,7 @@ export function nutritionView(root, api) {
   function collect() {
     const { state } = ctx();
     const recent = Object.keys(state.hdays)
-      .sort().reverse()
+      .sort((a, b) => b.localeCompare(a, 'en', { numeric: true }))
       .map(key => state.hdays[key])
       .flatMap((r) =>
         Object.values(r.meals)
@@ -552,11 +521,11 @@ export function nutritionView(root, api) {
               .includes(q.toLowerCase())
           )
             return '';
-          return `<div class="nmeal">${btn('reuse', `${thumbnail(recipe)}<span><b>${esc(recipe.name)}</b><small>${energy(recipe.items)} · ${recipe.items.length} ${recipe.items.length === 1 ? 'ingredient' : 'ingredients'}</small></span>`, i, 'nopen')}${i < saved().length ? btn('unsave', 'Remove', i) : ''}</div>`;
+          return `<div class="nmeal">${btn('reuse', `${thumbnail(recipe)}<span><b>${esc(recipe.name)}</b><small>${saved().includes(recipe) ? 'Favourite · ' : ''}${energy(recipe.items)} · ${recipe.items.length} ${recipe.items.length === 1 ? 'ingredient' : 'ingredients'}</small></span>`, i, 'nopen')}${saved().includes(recipe) ? btn('unsave', 'Remove', saved().indexOf(recipe)) : ''}</div>`;
         })
         .filter(Boolean)
         .slice(0, 75)
-        .join('') || '<p>No matches.</p>'
+        .join('') || '<p>No matching meals. Try another name or log a meal in Diary.</p>'
     );
   }
   function totals() {
@@ -688,11 +657,10 @@ export function nutritionView(root, api) {
       ${revise ? `<p>${esc(draft.review?.question || draft.name)}</p>` : ''}
       <div class="nbox composer">
         ${picture ? `<div class="preview"><img alt="Your meal" src="${picture.toDataURL('image/jpeg', 0.7)}">${btn('clearPhoto', icon('close', 17) + '<span class="sr-only">Remove photo</span>')}</div>` : ''}
-        <textarea id="nt-desc" aria-label="${revise ? 'Correction' : 'Describe your meal'}" maxlength="${revise ? 600 : 1500}" placeholder="${revise ? 'e.g. I only ate half the rice and had no sauce.' : 'Describe your food or add a photo. Include the dish, restaurant, country and portion.'}">${esc(revise ? correction : description)}</textarea>
+        <textarea id="nt-desc" aria-label="${revise ? 'Correction' : 'Describe your meal'}" maxlength="${revise ? 600 : 1500}" placeholder="${revise ? 'e.g. I only ate half the rice and had no sauce.' : 'Describe a meal or snack, or add a photo. Include the portion and restaurant if known.'}">${esc(revise ? correction : description)}</textarea>
         <div class="attachments">${file('camera', cameraIcon + ' Camera', true)}${file('upload', uploadIcon + ' Photos')}</div>
       </div>
-      <div class="menu-mode">
-        ${picture ? `<label class="keep"><input type="checkbox" id="nt-keep" ${keepPhoto ? 'checked' : ''}>Save thumbnail</label>` : ''}</div>
+      ${picture ? `<div class="menu-mode"><label class="keep"><input type="checkbox" id="nt-keep" ${keepPhoto ? 'checked' : ''}>Save thumbnail</label></div>` : ''}
       ${
         pairing
           ? `<div class="pair" id="nt-pair">
@@ -703,7 +671,7 @@ export function nutritionView(root, api) {
       <div id="nt-status" role="status">${esc(notice)}</div>
       ${btn('analyze', revise ? 'Update estimate' : 'Estimate meal', '', 'primary')}
       <details class="privacy"><summary>How meal analysis works</summary>
-        <p>Estimate and Update send this description, compressed photo and corrections through Cloudflare to Google Gemini. Google may review free-tier inputs and use them to improve products. Menu coverage is limited. Treat unmatched dishes as estimates. Live web search is off.</p>
+        <p>Estimate and Update send this description, compressed photo and corrections through Cloudflare to Google Gemini. Google may review free-tier inputs and use them to improve products. Menu coverage is limited. If web search is enabled, a food query may go to Tavily. Check the sources shown with the result.</p>
         ${link('https://ai.google.dev/gemini-api/terms', 'Gemini terms ↗')}</details>
       ${
         revise
@@ -756,7 +724,6 @@ export function nutritionView(root, api) {
   function render() {
     const views = {
       meals: overview,
-      analysis: () => analysis(ctx().record, ctx().state, profile()),
       coverage: dashboard,
       library: libraryView,
       edit: editor,
@@ -770,6 +737,7 @@ export function nutritionView(root, api) {
     const headings = {
       profile: 'Profile',
       pick: 'Saved & recent',
+      library: 'Saved & recent',
       edit: 'Review meal',
       identify:
         { correct: 'Correct estimate', replace: 'Replace meal', add: 'Add food' }[intent] ||
@@ -779,7 +747,7 @@ export function nutritionView(root, api) {
       label: 'Nutrition label',
     };
     const head = tabs[view]
-      ? `<div class="diary-heading"><h1>Nutrition</h1>${btn('profile', icon('settings', 21) + '<span class="sr-only">Profile</span>')}</div>
+      ? `<div class="diary-heading"><h1>Nutrition</h1>${btn('profile', icon('settings', 17) + 'Profile')}</div>
        <div class="ntabs">${Object.entries(tabs)
          .map(([k, name]) => btn(k, name, '', view === k ? 'nactive' : ''))
          .join('')}</div>`
@@ -893,6 +861,7 @@ export function nutritionView(root, api) {
   }
   function back() {
     if (pending) return stop();
+    if (view === 'library') return show('meals');
     if (view === 'edit' || view === 'profile' || (labelData?.supp && view === 'label')) {
       const page = returnTo;
       reset();
@@ -908,6 +877,16 @@ export function nutritionView(root, api) {
     results = [];
     return show(fromEdit ? 'edit' : 'identify');
   }
+  root.addEventListener('change', (event) => {
+    if (event.target.id !== 'nt-date' || !event.target.value) return;
+    const selected = parseDate(event.target.value);
+    const date = ctx().date;
+    const stamp = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
+    if (selected && Number.isFinite(stamp(selected))) {
+      diaryOffset = Math.min(0, (stamp(selected) - stamp(date)) / 86400000);
+      render();
+    }
+  });
   function historyStep(step) {
     diaryOffset = Math.min(0, diaryOffset + step);
     render();
@@ -1094,8 +1073,8 @@ export function nutritionView(root, api) {
         return api.go('hydration');
       case 'edit':
         return edit(arg);
-      case 'snack':
-        return edit(null, { name: 'Snack', kind: 'snack', items: [] });
+      case 'library':
+        return show('library');
       case 'add': {
         const slot = now < 630 ? 'breakfast' : now < 915 ? 'lunch' : 'dinner';
         if (!meal(slot)?.logged && !meal(slot)?.skipped)
@@ -1131,7 +1110,9 @@ export function nutritionView(root, api) {
       }
       case 'unsave':
         saved().splice(+arg, 1);
-        return api.commit();
+        api.commit();
+        if (view === 'pick') render();
+        return api.toast('Removed from favourites');
       case 'skip':
         (day.mealSkip ??= {})[id] = !day.mealSkip[id];
         return commit('Today’s plan updated');
@@ -1173,6 +1154,8 @@ export function nutritionView(root, api) {
         if (action === 'save') {
           const copy = structuredClone(draft);
           copy.original = false;
+          const previous = saved().findIndex(item => item.name === copy.name && JSON.stringify(item.items) === JSON.stringify(copy.items));
+          if (previous >= 0) saved().splice(previous, 1);
           saved().unshift(copy);
           api.commit();
           return api.toast('Saved for quick add');
@@ -1338,7 +1321,7 @@ export function nutritionView(root, api) {
     }
   });
   function editing() {
-    return !tabs[view];
+    return !tabs[view] && view !== 'library';
   }
   function refresh() {
     // Returning from a main tab must not recreate form fields or interrupt a scan.

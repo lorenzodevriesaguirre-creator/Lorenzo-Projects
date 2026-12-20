@@ -470,6 +470,7 @@ select {
     BlinkMacSystemFont,
     'SF Pro Text',
     'Segoe UI',
+    Arial,
     system-ui,
     sans-serif;
   font-synthesis: none;
@@ -679,7 +680,6 @@ body[data-phase='night'] #mast {
 .square,
 .agenda,
 .row-main,
-.time-row,
 .quick,
 .choice,
 .dose {
@@ -877,21 +877,7 @@ body[data-phase='night'] #mast {
   font-size: 0.88rem;
   margin: 5px 0;
 }
-.time-row {
-  color: var(--accent);
-  gap: 8px;
-  min-height: 45px;
-  font-size: 0.91rem;
-  font-weight: 630;
-}
-.time-row span {
-  margin-left: auto;
-  font-size: 0.8rem;
-  font-weight: 510;
-  color: var(--muted);
-}
 .dose + .dose,
-.time-row + .dose,
 .agenda + .agenda {
   border-top: 1px solid var(--line);
 }
@@ -943,27 +929,6 @@ body[data-phase='night'] #mast {
   overflow: hidden;
   isolation: isolate;
 }
-.water-meter {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-}
-.water-meter:before,
-.water-meter:after {
-  content: '';
-  position: absolute;
-  width: 220%;
-  height: 150%;
-  top: calc(100% - var(--level) + 3px);
-  background: #1d9ef320;
-  border-radius: 42% 55% 0 0;
-  animation: wave 11s infinite alternate ease-in-out;
-  transition: top 0.5s;
-}
-.water-meter:after {
-  animation-delay: -8s;
-  background: #22cfee15;
-}
 .quick {
   gap: 7px;
   margin-top: 13px;
@@ -982,15 +947,14 @@ body[data-phase='night'] #mast {
   flex: 0 0 60px;
 }
 #nav {
-  position: fixed;
+  position: relative;
   z-index: 10;
-  bottom: var(--bottom);
+  flex: none;
+  margin: 7px auto var(--bottom);
   width: min(calc(100% - 24px), 510px);
-  left: 50%;
-  transform: translateX(-50%);
-  border-radius: 29px;
+  border-radius: 25px;
   display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   padding: 5px;
   box-shadow:
     0 9px 30px #020a193d,
@@ -1005,7 +969,7 @@ body[data-phase='night'] #mast {
   gap: 4px;
   height: 56px;
   color: var(--muted);
-  font-size: clamp(10px, 2.9vw, 12px);
+  font-size: clamp(11px, 3.1vw, 13px);
   font-weight: 560;
   border-radius: 23px;
   letter-spacing: -0.01em;
@@ -1053,8 +1017,6 @@ body.full #nav {
   min-width: 44px;
   pointer-events: auto;
 }
-.day-head,
-.day-context,
 .day-bar,
 .day-info,
 .earlier,
@@ -1065,14 +1027,9 @@ body.full #nav {
   justify-content: space-between;
   gap: 10px;
 }
-.day-head {
-  padding-top: 5px;
-}
-.day-head .text,
 .now-button {
   gap: 6px;
 }
-.day-context .scenario,
 .subhead .scenario {
   background: none;
   box-shadow: none;
@@ -1083,11 +1040,9 @@ body.full #nav {
   -webkit-backdrop-filter: none;
   font-size: 0.9rem;
 }
-.day-context .scenario i,
 .subhead .scenario i {
   display: none;
 }
-.day-context time,
 .day-info {
   font-size: 0.85rem;
   font-weight: 520;
@@ -1270,7 +1225,7 @@ body.full #nav {
 .log-button:before {
   content: '';
   position: absolute;
-  inset: 5px 0;
+  inset: 0;
   background: color-mix(in srgb, var(--accent) 13%, transparent);
   border-radius: 12px;
   z-index: -1;
@@ -1298,17 +1253,12 @@ body.full #nav {
   }
 }
 @media (max-width: 370px) {
-  .day-bar,
-  .day-context {
+  .day-bar {
     gap: 6px;
   }
   .day-bar .segment button,
-  .day-context .scenario,
   .subhead .scenario {
     font-size: 0.8rem;
-  }
-  .day-context time {
-    font-size: 0.77rem;
   }
   .now-button {
     min-width: 53px;
@@ -1415,7 +1365,10 @@ body.full #nav {
   box-shadow: 0 1px 5px #0001;
 }
 #basis {
-  width: auto;
+  width: 13rem;
+  height: 45px;
+  line-height: normal;
+  padding: 0 10px;
   max-width: calc(100% - 54px);
   border: 0;
   background: var(--wash);
@@ -1761,7 +1714,7 @@ dialog .field {
     width: calc(100% - 14px);
   }
   #nav button {
-    font-size: 0.62rem;
+    font-size: 11px;
   }
 }
 @media (min-width: 800px) {
@@ -1806,14 +1759,6 @@ dialog .field {
 @keyframes pop {
   from {
     transform: scale(0.65);
-  }
-}
-@keyframes wave {
-  from {
-    transform: translateX(-48%) rotate(-3deg);
-  }
-  to {
-    transform: translateX(-4%) rotate(3deg);
   }
 }
 @keyframes bob {
@@ -1873,13 +1818,6 @@ body {
 main {
   padding-bottom: 24px;
 }
-#nav {
-  position: relative;
-  inset: auto;
-  transform: none;
-  flex: none;
-  margin: 7px auto var(--bottom);
-}
 body.full #viewport {
   overflow: hidden;
 }
@@ -1899,8 +1837,7 @@ body.full #viewport {
     padding: 5px 0 12px;
   }
   .subhead:has(.scenario) {
-    align-items: flex-start;
-    flex-direction: column;
+    align-items: center;
     padding-bottom: 7px;
   }
   .subhead:has(.scenario) h1 {
@@ -2312,9 +2249,6 @@ dialog:has(#activity-form) {
 #settings .preferences { margin-bottom: 14px }
 #settings .preferences h2 { font-size: 1rem; padding-block: 12px }
 #settings .preferences .segment { margin-bottom: 10px }
-#settings .preferences .agenda strong { color: var(--muted); font-size: .9rem; font-weight: 500 }
-#settings .preferences .agenda { margin: 0 }
-#settings .preferences #phone { border-top: 1px solid var(--line) }
 @media(max-width:600px) {
   .subhead:has(.scenario) { flex-flow: row wrap; align-items: center; gap: 0 10px }
   .subhead .scenario { max-width: 100%; font-size: .85rem }
@@ -2323,9 +2257,92 @@ dialog:has(#activity-form) {
 
 #timeline .now-button { display: grid; gap: 1px; justify-items: center; line-height: 1.15 }
 .now-button time { color: var(--muted); font-size: .75rem; font-weight: 530; white-space: nowrap }
-[data-page='timeline'] .day-context { margin-block: -3px -4px }
-#settings .preferences .agenda > span { font-weight: 620; font-size: 1rem }
-#settings #trip-state { color: var(--accent); font-size: .94rem; font-weight: 620 }
-#settings .preferences .agenda { min-height: 54px }
 #history .week button[aria-pressed=true] b { background: conic-gradient(var(--aqua) var(--progress), var(--line) 0) }
 #history .week button[aria-pressed=true] b:after { inset: 3px }
+
+/* Common navigation and compact daily overview */
+.back-heading { display:flex; align-items:center; gap:4px; margin-left:-10px }
+.back-heading button { display:grid; place-items:center; width:44px; color:var(--accent) }
+.back-heading h1 { font-size:clamp(1.46rem,6.8vw,2rem) }
+.clock button { background:var(--surface); color:var(--accent); border:1px solid var(--shine) }
+.clock [data-go=carry] { padding-inline:12px }
+body[data-page=home] #mast { min-height:0; padding-bottom:18px }
+.hero-copy { padding-top:clamp(12px,3vw,26px) }
+.hero-copy h1 { margin-bottom:10px; letter-spacing:-.049em }
+.hero-copy .scenario {
+  background:color-mix(in srgb,var(--accent) 11%,var(--bg));
+  color:var(--accent); box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--accent) 15%, transparent);
+  max-width:73%; text-align:left; padding-inline:13px;
+}
+.hero-copy .scenario svg { flex:none }
+.molecule { top:10%; right:2%; width:min(29vw,132px) }
+#home .ring { background:transparent }
+#home .ring circle:first-child { opacity:.17 }
+#home .ring circle + circle[stroke-dasharray="0 100"] { stroke:transparent }
+#home .progress button { padding:0 4px; gap:clamp(6px,2vw,14px) }
+#home .progress strong { font-weight:670; letter-spacing:-.04em }
+#home .water-next { padding-inline:2px; justify-content:space-between; font-size:clamp(.78rem,3.4vw,.93rem) }
+#home .water-next strong { font-weight:570; font-size:inherit; color:var(--muted) }
+#home .water-next span { color:var(--ink); font-weight:550 }
+#home .water-next svg { color:var(--accent); flex:none }
+#home .quick button { color:var(--aqua); background:color-mix(in srgb,var(--aqua) 10%,var(--surface)); border-radius:12px }
+#home .quick button:last-child { color:var(--accent); background:var(--wash); flex: .94 }
+#home .routine-line > button:first-child { gap:7px; padding-inline:3px }
+.routine-line svg { flex:none; color:var(--muted) }
+#home .review-dose {
+  border:none; border-radius:13px; padding:9px 12px;
+  background:color-mix(in srgb,var(--warning) 9%,transparent); color:var(--warning);
+}
+#home .review-dose svg { color:inherit }
+#home .review-dose svg:last-child { margin-left:auto }
+#home .next-title { flex-wrap:wrap; gap:3px 8px; margin-bottom:6px }
+.next-title time { font-size:.9rem; font-weight:650; color:var(--accent) }
+.next-title time span { color:var(--muted); font-size:.82rem; font-weight:500 }
+#home .day-status { margin-top:16px; padding:0 16px }
+#home .next-doses .log-button, #timeline .log-button:not([aria-pressed=true]) { min-height:44px; border-radius:14px; color:var(--accent) }
+#nav button[aria-current] { background:color-mix(in srgb,var(--accent) 15%,transparent); border-radius:20px }
+#settings #phone { border:0; margin:0 }
+#analysis-tabs { background:var(--surface) }
+#analysis-tabs button[aria-pressed=true] { background:var(--wash); box-shadow:none }
+#analytics .segment button, #timeline .segment button, #settings .segment button { font-weight:590 }
+#analytics #analysis-tabs button { font-size:clamp(.82rem,3.7vw,.96rem) }
+#timeline .day-bar { padding-top:4px }
+#timeline .day-info { margin-bottom:9px }
+#timeline .when time { font-weight:650 }
+@media (max-width:359px) {
+  #home .progress button > span + span { font-size:.71rem }
+  #home .progress strong { font-size:1.18rem }
+  #home .ring { width:42px }
+  #home .quick { gap:4px }
+  #home .routine-line > button:first-child svg { display:none }
+  #home .next-title h2 { font-size:1.09rem }
+  .next-title time { font-size:.82rem }
+  .next-title time span { font-size:.76rem }
+  .hero-copy .scenario { max-width:78%; padding-inline:10px }
+  .molecule { width:25vw; right:0 }
+  #basis { font-size:.82rem }
+}
+@media (min-width:800px) {
+  body[data-page=home] main { max-width:900px }
+  .hero-copy { padding-top:18px }
+  .molecule { right:6%; top:0 }
+  #home .water-next { min-height:50px }
+  #home .progress { padding-block:20px }
+  #home .progress button > span + span { font-size:1rem }
+  #home .quick button { min-height:50px }
+  #home .routine-line > button { min-height:50px }
+}
+
+select, #nutrition select { font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Arial,sans-serif; line-height:1.25 }
+#home .water-shortcut { background:linear-gradient(108deg,color-mix(in srgb,var(--surface) 92%,var(--aqua)),var(--surface) 95%) }
+#home .water-next { border-top:0 }
+#home .progress button > span + span { line-height:1.5 }
+#home .routine-line > button span { font-size:clamp(.78rem,3.5vw,.93rem) }
+#home .review-dose { font-weight:560 }
+#timeline .day-bar .segment { background:var(--surface) }
+#settings .segment { background:var(--bg) }
+#analytics .expanded #basis { max-width:calc(100% - 58px) }
+@media(min-width:800px) {
+  #home .quick { gap:12px }
+  #home .water-next { padding-inline:8px }
+}

@@ -215,8 +215,6 @@ export function graphMarkup() {
       <label class="option"><input data-pref="sensitivity" type="checkbox"> Show caffeine sensitivity range (2–9 h)</label>
       <label class="option"><input data-pref="carryover" type="checkbox"> Include previous-day caffeine</label>
       <p id="carryover-label" class="caption"></p>
-      <label class="option"><input data-pref="evening" type="checkbox"> Evening L-theanine</label>
-      <label class="option" data-sunday-option><input data-pref="early" type="checkbox"> Move Sunday tyrosine to the morning slot</label>
       <label class="option"><input data-pref="normalized" type="checkbox"> Normalize cumulative intake to % of each scenario’s plan</label>
       
     </details>
