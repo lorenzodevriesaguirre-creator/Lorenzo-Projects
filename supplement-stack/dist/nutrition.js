@@ -34,13 +34,13 @@ import {
   parseLabel,
 } from './recognition.js?v=7e';
 
-import { icon } from './visual.js?v=7e';
+import { icon } from './visual.js?v=9';
 import { requestMeal, connected, planningEstimate, kcalRange, cleanLink } from './meal-review.js?v=7e';
 import { shift, cleanDate, parseDate } from './store.js?v=7e';
 import { dayKey } from './data.js?v=7e';
 const tabs = { meals: 'Diary', coverage: 'Nutrients' };
 const macros = ['protein', 'carbs', 'fat'];
-const paints = ['var(--aqua)', 'var(--accent)', 'var(--warning)'];
+const paints = ['var(--accent)', 'var(--aqua)', 'var(--macro-fat)'];
 const title = (k) => nutrients[k][0];
 const btn = (act, label, arg = '', cls = '') =>
   `<button type="button" data-do="${act}" data-arg="${esc(arg)}" class="${cls}">${label}</button>`;
@@ -320,10 +320,18 @@ export function nutritionView(root, api) {
     const incomplete = total.partial || macros.some(key => nutritionSum(items, key).partial);
     const high = higher && Math.round(higher.upper) !== Math.round(total.value);
     return `<div class="diary-energy">
-      <div class="energy-count"><b>${display}</b><span>kcal${total.partial ? '*' : ''}</span><small>${high ? `High estimate<br>Usual · ${Math.round(total.value).toLocaleString('en-US')} kcal` : label}</small></div>
-      <div class="energy-strip" aria-hidden="true">${sum ? values.map((value, i) => (value ? `<i style="flex:${value};background:${paints[i]}"></i>` : '')).join('') : ''}</div>
+      <div class="energy-count"><b>${display}</b><span>kcal${total.partial ? '*' : ''}</span><small>${high ? 'High estimate' : label}</small></div>
+      <svg aria-hidden="true" class="macro-ring" viewBox="0 0 120 120">
+        <circle cx="60" cy="60" r="52" fill="none" stroke="var(--line)" stroke-width="10"/>
+        ${sum ? values.map((value,i) => {
+          if(!value) return '';
+          const start = 100 * values.slice(0,i).reduce((x,y)=>x+y,0)/sum;
+          const part = 100 * value / sum;
+          const gap = part===100?0:Math.min(1.05,part*.12);
+          return `<circle fill="none" cx="60" cy="60" r="52" stroke="${paints[i]}" stroke-width="10" transform="rotate(-90 60 60)" pathLength="100" stroke-dasharray="${part-gap} 100" stroke-dashoffset="${-start-gap/2}"/>`;
+        }).join('') : ''}</svg>
       <div class="energy-facts">${macros.map((key, i) => `<div><small><i class="ndot" style="background:${paints[i]}"></i>${['Protein', 'Carbs', 'Fat'][i]}</small><b>${items.length ? amount(items, key) : '0'} g</b></div>`).join('')}</div>
-      ${incomplete ? '<small>* Partial total · — unknown</small>' : ''}${planningView(items)}
+      ${high ? `<small>Usual portions · ${Math.round(total.value).toLocaleString('en-US')} kcal</small>` : ''}${incomplete ? '<small>* Partial total · — unknown</small>' : ''}${planningView(items)}
       ${breakdown ? `<details class="macro-detail"><summary>Macro & meal breakdown</summary>${breakdown}</details>` : ''}</div>`;
   }
   function overview() {
@@ -369,7 +377,8 @@ export function nutritionView(root, api) {
             : recipe
               ? 'Log'
               : 'Add food';
-      const content = `${thumbnail(recipe)}<span><b>${esc(label)}</b><small>${time(m.at)}${detail ? ' · ' + esc(detail) : ''}</small></span>`;
+      const symbol = {breakfast:'morning',lunch:'midday',kiwi:'snack',dinner:'sleep'}[m.id] || (recipe?.kind==='snack'?'snack':'meal');
+      const content = `${thumbnail(recipe) || `<i class="food-symbol f-${symbol}">${icon(symbol,20)}</i>`}<span><b>${esc(label)}</b><small>${time(m.at)}${detail ? ' · ' + esc(detail) : ''}</small></span>`;
       if (history && !recipe)
         return `<div class="nmeal"><span>${content}</span><small>Water only</small></div>`;
       if (!logged && !m.skipped && recipe)
@@ -391,7 +400,7 @@ export function nutritionView(root, api) {
           ? btn('today', 'Back to today', '', 'nchip')
           : `<div class="log-actions">
         ${btn('add', icon('add', 19) + 'Log meal', '', 'primary')}
-        ${btn('library', icon('meal', 17) + 'Saved', '', 'nchip')}
+        ${btn('library', icon('bookmark', 17) + 'Saved', '', 'nchip')}
       </div>`
       }
       ${high.length ? btn('alerts', icon('info', 16) + 'Review ' + high.map((x) => x.label).join(', ') + icon('next', 14), '', 'review-link') : ''}

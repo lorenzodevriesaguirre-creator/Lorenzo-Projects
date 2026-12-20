@@ -1,0 +1,213 @@
+@font-face{font-family:"DM Sans";font-weight:100 1000;font-style:normal;font-display:swap;src:url('./dm-sans.woff2') format("woff2")}
+:root[data-theme=dark]{
+  --bg:#0b1014;--surface:#151d23;--ink:#f4f8f9;--muted:#a2b2be;--line:#28343c;
+  --accent:#81eed3;--aqua:#87bcff;--macro-fat:#ffc68b;--warning:#ffc788;--on-accent:#072620;
+}
+:root[data-theme=light]{
+  --bg:#f5f7f8;--surface:white;--ink:#15222c;--muted:#516571;--line:#dfE7ec;
+  --accent:#006c60;--aqua:#245fc2;--macro-fat:#b95d14;--warning:#93500c;--on-accent:#fff;
+}
+:root{
+  --mid:color-mix(in srgb,var(--accent),var(--aqua));
+  --wash:color-mix(in srgb,var(--ink) 7%,var(--surface));
+  --rail:color-mix(in srgb,var(--ink) 4%,var(--surface));
+  --quiet:var(--wash);--glass:var(--surface);--action:var(--accent);
+  --accent-low:color-mix(in srgb,var(--accent) 11%,var(--surface));
+  --water-low:color-mix(in srgb,var(--aqua) 10%,var(--surface));
+  --hair:color-mix(in srgb,var(--ink) 7%,transparent);
+  --pad:clamp(16px,4.6vw,28px);
+  --h-water:var(--aqua);--h-exercise:var(--accent);
+  --bottom:max(8px,env(safe-area-inset-bottom));
+  --top:max(12px,env(safe-area-inset-top));
+  font-family:"DM Sans",-apple-system,BlinkMacSystemFont,sans-serif;
+  font-optical-sizing:auto; font-variant-numeric:tabular-nums;
+}
+body{letter-spacing:-.015em}
+select,#nutrition select,input,textarea{font-family:"DM Sans",sans-serif}
+h1,#nutrition .diary-heading h1{font-size:clamp(28px,7.7vw,34px);font-weight:680;letter-spacing:-.052em}
+h2,#nutrition h2{font-size:1.235rem;letter-spacing:-.035em;font-weight:660}
+:root[data-theme] .primary,#nutrition button.primary{background:var(--accent);color:var(--on-accent);font-weight:680}
+.brand {font-weight:700;letter-spacing:-.045em;gap:9px;font-size:18px}
+.brand svg{width:25px;height:26px}
+.clock {gap:8px}
+.clock button,#nutrition .diary-heading button {color:var(--ink);background:var(--surface);border-radius:15px;box-shadow:inset 0 0 0 1px var(--hair);border:none;gap:7px;font-weight:570;font-size:.9rem}
+.clock button svg{color:var(--muted)}
+body[data-page=home] #mast{padding-bottom:12px}
+.hero-copy {padding:18px 0 0}
+.horizon {position:absolute;pointer-events:none;z-index:-1;top:-8px;right:calc(-1 * var(--pad));width:72%;height:158px}
+.hero-copy:before{content:'';pointer-events:none;position:absolute;inset:-29% calc(-1 * var(--pad)) -6% 29%;z-index:-2;background:radial-gradient(ellipse 54% 50% at 93% 53%,color-mix(in srgb,var(--accent) 14%,transparent),transparent),radial-gradient(ellipse 50% 45% at 64% 70%,color-mix(in srgb,var(--aqua) 10%,transparent),transparent)}
+.eyebrow{font-size:.8rem;font-weight:700;letter-spacing:.14em;text-transform:uppercase;color:var(--accent);line-height:1.4}
+.hero-copy h1{font-size:clamp(1.94rem,9.1vw,2.7rem);letter-spacing:-.06em;font-weight:660;line-height:1.15;margin:3px 0 11px}
+.day-actions {display:flex;align-items:center;gap:10px}
+:root[data-theme] .hero-copy .scenario,.edit-day {display:inline-flex;align-items:center;justify-content:center;gap:7px;font-size:.86rem;letter-spacing:-.01em;line-height:1.2;font-weight:590;box-shadow:inset 0 0 0 1px var(--hair);background:var(--surface);color:var(--ink);border-radius:14px;min-height:44px;padding:6px 13px;max-width:none}
+:root[data-theme] .hero-copy .scenario{background:color-mix(in srgb,var(--surface) 90%,var(--accent));color:var(--accent)}
+.scenario i{background:currentColor;box-shadow:none;width:6px;height:6px}
+.edit-day {flex:none;color:var(--ink)}
+.edit-day svg {color:var(--muted)}
+#home .progress{padding:18px 0;background:var(--surface);border-radius:22px 22px 0 0;box-shadow:none;overflow:hidden}
+#home .progress button{gap:clamp(7px,2.55vw,16px);min-height:60px}
+#home .progress button>span+span{font-size:clamp(12px,3.3vw,15px);letter-spacing:-.015em;font-weight:510;color:var(--muted);line-height:1.4}
+#home .progress strong {font-size:clamp(1.45rem,6.8vw,2rem);font-weight:680;line-height:1.18;letter-spacing:-.048em;margin-top:3px}
+#home .progress em{font-size:1rem;letter-spacing:-.01em;font-weight:510}
+#home .ring{width:clamp(44px,13.2vw,69px);height:auto}
+#home .ring circle{stroke-width:6.7}
+#home .ring svg+svg{width:46%;height:46%}
+.progress:after{background:var(--line);opacity:1}
+#home .water-shortcut{padding:0 15px 15px;background:var(--surface);border-radius:0 0 22px 22px}
+#home .water-next{border-top:1px solid var(--line);min-height:49px;font-size:.865rem;gap:5px;line-height:1.4}
+#home .water-next strong{display:flex;align-items:center;gap:6px;font-weight:560;color:var(--ink)}
+#home .water-next svg{color:var(--muted)}
+#home .water-next strong svg{color:var(--aqua)}
+#home .water-next span{color:var(--muted);font-weight:500}
+#home .quick button,#hydration .quick button{background:var(--water-low);color:var(--aqua);font-size:clamp(.75rem,3.46vw,.94rem);font-weight:620;letter-spacing:-.015em;border-radius:12px}
+#home .quick button:last-child,#hydration .quick button:last-child{background:var(--wash);color:var(--ink)}
+#home .routine-line{margin:0}
+#home .review-dose{margin-top:12px}
+#home .columns .section-title {margin:19px 1px 9px;min-height:30px}
+.next-title time,.more-day{display:flex;gap:6px;align-items:center;font-size:.86rem;color:var(--muted);font-weight:540}
+.next-title time span{padding:4px 9px;background:var(--accent-low);color:var(--accent);font-size:.8rem;font-weight:610;border-radius:10px;margin-left:3px}
+#home .next-doses,#home .later-list,#nutrition .nlist{border-radius:20px;padding:3px 15px}
+#home .next-doses .row-main{min-height:69px;gap:12px;font-size:1.01rem;font-weight:620;letter-spacing:-.02em}
+#home .row-main span+span>svg{color:var(--muted);margin-left:4px;vertical-align:middle}
+#home .row-main small{font-size:.865rem;font-weight:460;letter-spacing:0;line-height:1.4;margin-top:1px;color:var(--muted)}
+.glyph,.event-symbol,.food-symbol{display:grid;place-items:center;width:39px;height:39px;border-radius:14px;background:color-mix(in srgb,currentColor 11%,transparent);flex-shrink:0}
+.log-button,.nquick,#nutrition .nmeal button.nquick{display:flex;align-items:center;justify-content:center;width:auto;min-width:60px;padding:0 13px;gap:4px;min-height:44px;border-radius:14px;font-weight:640}
+#home .next-doses .log-button,#nutrition .nmeal button.nquick {background:var(--accent-low);color:var(--accent)}
+#home .next-doses .log-button:before{display:none}
+#home .later-title{margin-top:13px;margin-bottom:3px}
+.more-day {color:var(--accent);font-weight:580;gap:2px}
+.later-list .agenda{min-height:56px;gap:12px}
+.later-list .agenda span{font-size:.96rem;font-weight:560}
+.later-list .agenda time{font-size:.88rem}
+.event-symbol{background:none;width:24px}
+.e-gym,.f-midday{color:var(--aqua)}
+.e-meal,.f-snack{color:var(--macro-fat)}
+.e-sleep,.f-sleep{color:var(--accent)}
+.f-morning{color:var(--macro-fat)}
+.day-summary{display:flex;gap:8px;align-items:center;justify-content:space-between;color:var(--muted);padding-block:10px;font-size:.88rem}
+#nav {width:min(100%,560px);border-radius:0;box-shadow:none;border:0;border-top:1px solid var(--line);margin:0 auto;padding:7px 7px var(--bottom);background:var(--bg);backdrop-filter:none}
+#nav button {font-size:clamp(.705rem,3.05vw,.83rem);letter-spacing:-.01em;gap:5px;line-height:1.2;font-weight:530;height:55px}
+#nav button[aria-current]{background:none;color:var(--accent);position:relative;font-weight:670}
+#nav button[aria-current]:before{content:'';position:absolute;top:-8px;width:42%;height:3px;background:currentColor;border-radius:0 0 18px 18px}
+#nav button svg{width:22px;height:22px}
+#nav button[aria-current] svg{stroke-width:2.2}
+#nutrition .ntabs,#analysis-tabs,#timeline .day-bar .segment,#settings .preferences .segment{border-radius:16px;padding:4px}
+#nutrition .ntabs .nactive,#analysis-tabs button[aria-pressed=true],#timeline .day-bar .segment button[aria-pressed=true],#settings .preferences .segment button[aria-pressed=true]{background:var(--accent-low);color:var(--accent);border-radius:12px;font-weight:650}
+#nutrition .day-nav + .diary-energy{display:grid;grid-template-columns:minmax(100px,41%) 1fr;gap:0 18px;padding:14px 17px;background:var(--surface);border-radius:22px}
+#nutrition .energy-count,#nutrition .macro-ring{grid-area:1 / 1;align-self:center;justify-self:center}
+.macro-ring{width:100%;max-width:155px}
+#nutrition .energy-count {display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;position:relative;z-index:1}
+#nutrition .energy-count b{font-size:clamp(1.48rem,7vw,2rem);font-weight:690;letter-spacing:-.05em}
+#nutrition .energy-count span{font-size:.83rem;color:var(--muted)}
+#nutrition .energy-count small{margin:3px 0 0;color:var(--muted);font-size:.74rem;font-weight:520;max-width:76px;text-align:center}
+#nutrition .energy-facts{grid-area:1 / 2;display:flex;flex-direction:column;gap:0;justify-content:center}
+#nutrition .energy-facts>div{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:0 5px;min-height:38px;padding:5px 0;border:none}
+#nutrition .energy-facts>div+div{border-top:1px solid var(--line)}
+#nutrition .energy-facts b{font-size:.97rem;letter-spacing:-.02em;font-weight:650;margin:0}
+#nutrition .energy-facts small{font-size:.87rem;color:var(--muted)}
+#nutrition .energy-facts .ndot{vertical-align:2px;margin-right:7px}
+.diary-energy>small,.diary-energy>details{grid-column:1/-1}
+#nutrition .macro-detail{margin-top:12px}
+#nutrition .macro-detail>summary{font-size:.9rem;min-height:45px}
+#nutrition .nmeal .nopen{font-size:1rem;padding-inline:0;gap:11px}
+#nutrition .nmeal .nopen small{font-size:.85rem;color:var(--muted)}
+#nutrition .log-actions .nchip {background:var(--surface);font-size:.96rem;color:var(--ink)}
+#nutrition .log-actions button{gap:7px;min-height:51px}
+#nutrition .day-nav{margin:0 0 6px}
+#nutrition .day-nav button svg{color:var(--accent)}
+#nutrition .entry-action{color:var(--ink);font-weight:600}
+#nutrition [data-do=edit] .entry-action{color:var(--accent)}
+#nutrition .nbox .food-symbol{width:36px;height:36px;flex:none}
+#nutrition .nmeal .nopen>span:not(.entry-action){flex:1}
+#nutrition .nmeal .nopen b{font-weight:620}
+#nutrition .nmeal .nopen .entry-action{font-size:.85rem}
+#nutrition .nmeal .nopen[data-arg=lunch] .entry-action{color:var(--accent)}
+#nutrition .nbox.nlist:not(.shortcuts,.other-actions){padding:1px 15px}
+#nutrition .nmeal .nopen>span:not(.entry-action) small{white-space:normal}
+#nutrition .nmeal .nopen span b{line-height:1.25}
+.subhead {padding:7px 0 17px}
+#timeline .day-info{font-size:.87rem}
+#timeline .stop-rows {border-radius:18px}
+#timeline .moment.current .stop-rows {background:var(--accent-low);border-color:color-mix(in srgb,var(--accent) 45%,transparent)}
+#timeline .moment.current .when span {background:var(--accent-low)}
+#timeline .when time {font-size:1rem;letter-spacing:-.02em}
+#timeline .row-main {font-size:.94rem;letter-spacing:-.01em}
+#timeline .row-main small{font-size:.83rem;line-height:1.4}
+#timeline .log-button:before{background:var(--accent-low)}
+#timeline .log-button {min-width:56px;padding-inline:9px}
+#timeline .log-button[aria-pressed=true]:before{background:none}
+#analytics #basis {font-size:.92rem;width:auto;min-width:170px}
+@media(max-width:365px){
+ #home .water-shortcut {padding:0 10px 12px}
+ #home .progress button {gap:5px}
+ #home .progress button>span+span {font-size:.73rem}
+ #home .progress strong {font-size:1.35rem}
+ #home .columns .next-title {gap:6px}
+ #home .next-title time {font-size:.81rem}
+ #home .next-title h2 {font-size:1.05rem}
+ #home .next-title time span {font-size:.75rem;padding:4px 6px;margin-left:0}
+ .day-actions {gap:6px}
+ :root[data-theme] .hero-copy .scenario,.edit-day {font-size:.82rem;padding-inline:10px}
+ #nutrition .day-nav + .diary-energy {gap:0 10px;padding:12px}
+ #nutrition .energy-facts b,#nutrition .energy-facts small {font-size:.81rem}
+ #nutrition .energy-count b{font-size:1.33rem}
+ #nutrition .energy-count small{font-size:.66rem}
+ #nutrition .nbox .food-symbol{width:31px;height:34px}
+ #nutrition .nbox.nlist:not(.shortcuts,.other-actions){padding-inline:10px}
+ #nutrition .nmeal .nopen {gap:7px;font-size:.92rem}
+ #home .water-next {font-size:.8rem}
+}
+@media(min-width:800px){
+ #home .columns {gap:20px}
+ #home .columns .section-title {min-height:44px;margin:15px 0 7px}
+ #home .progress {padding:22px 0}
+ #home .water-shortcut{padding-inline:22px}
+ .horizon{width:60%;height:172px}
+ #nav{max-width:520px;border-radius:26px;margin-bottom:13px;background:var(--surface);border:1px solid var(--line);padding-bottom:7px}
+}
+.horizon{mask-image:linear-gradient(90deg,transparent 6%,#0002 34%,#000 58%);-webkit-mask-image:linear-gradient(90deg,transparent 6%,#0002 34%,#000 58%)}
+#home .columns .later-title {margin:12px 1px 3px}
+#home .next-doses .log-button {background:var(--accent);color:var(--on-accent)}
+:root[data-theme=dark][data-palette=dusk] {
+ --bg:#110f1b;--surface:#201e30;--ink:#f9f7ff;--muted:#b7b2cc;--line:#353349;
+ --accent:#c3b1ff;--aqua:#ffadcc;--on-accent:#24123e;--macro-fat:#80e4e0;--warning:#ffcd93
+}
+:root[data-theme=dark][data-palette=ember]{
+ --bg:#131211;--surface:#211f1e;--ink:#fff9f4;--muted:#beb5b0;--line:#39342e;
+ --accent:#ffb179;--aqua:#8bcfea;--macro-fat:#e8ce75;--warning:#ffcf68;--on-accent:#301808
+}
+:root[data-theme=dark][data-palette=lime]{
+ --bg:#0e120f;--surface:#1a211d;--ink:#f7fff8;--muted:#b0beb4;--line:#303c35;
+ --accent:#cbfa7b;--aqua:#6bdecf;--macro-fat:#ffc08a;--warning:#ffcc87;--on-accent:#192507
+}
+#home .routine-line > .review-dose:first-child {padding-inline:12px}
+#home .routine-line > .review-dose:first-child svg {display:block}
+#home .columns .later-title .more-day{min-height:44px}
+#home .columns .later-title {margin-top:10px}
+#home .day-summary {justify-content:flex-start;gap:10px;border-bottom:1px solid var(--line);min-height:48px}
+#home .day-summary time {margin-left:auto}
+#home .day-summary svg{color:var(--accent)}
+@media(min-width:800px){
+ #home .columns .later-title {margin:15px 0 7px}
+ .horizon,.hero-copy:before{-webkit-mask-image:linear-gradient(90deg,transparent 0%,#000 48%,#000 85%,transparent);mask-image:linear-gradient(90deg,transparent 0%,#000 48%,#000 85%,transparent)}
+}
+@media(max-width:365px){
+ .horizon {top:-10px;height:142px}
+}
+#kinetics .intake-intro {padding:10px 0 0;border-top:1px solid var(--line)}
+#kinetics .intake-intro h2 {font-size:1.07rem}
+#kinetics .intake-intro p {margin:4px 0 10px;font-size:.83rem}
+#kinetics .intake-mini>div {display:flex;align-items:baseline;justify-content:space-between;gap:4px 8px;flex-wrap:wrap;font-size:.88rem;font-weight:560}
+#kinetics .intake-mini b {font-size:.84rem;letter-spacing:0;font-weight:620;color:var(--muted)}
+#kinetics .intake-plot {height:auto;margin:0 0 4px}
+#kinetics .intake-plot text {font-size:11.5px}
+#kinetics #chart-reader .section-title {margin:0}
+#kinetics #follow-now {margin-left:auto;min-width:45px}
+#kinetics #cursor {min-height:36px;margin:0}
+#kinetics .chart-empty button {display:block;margin-top:7px}
+#kinetics .comparison-label {display:block;color:var(--ink);margin-top:5px}
+#chart-key .key-compare {border-top-style:dashed}
+#kinetics .chart path[data-comparison] {stroke-width:1.8}
+#kinetics .intake-intro p {margin:4px 0 9px}
+#kinetics:has(.intake-mini) #chart-key {margin-bottom:0}
+#kinetics:has(.intake-mini) #chart-reader .section-title {min-height:40px}

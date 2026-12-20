@@ -1,5 +1,5 @@
 import { logRecipe } from './meals.js?v=7e';
-import { nutritionView } from './nutrition.js?v=8a';
+import { nutritionView } from './nutrition.js?v=9';
 import { localDay, nightEnd, loggedMinute } from './adaptive.js?v=7e';
 import { routineEditor, saveRoutine, moveForm, volume } from './routine-ui.js?v=7e';
 import { notificationSettings, setupPhone } from './notifications.js?v=7e';
@@ -22,7 +22,7 @@ import {
   sources,
 } from './data.js?v=7e';
 import { carryMarkup, renderCarry, setupCarry } from './carry.js?v=7e';
-import { graphMarkup, setupGraphs } from './graphs.js?v=8a';
+import { graphMarkup, setupGraphs } from './graphs.js?v=9';
 import {
   activities,
   foodTotal,
@@ -41,7 +41,7 @@ import {
   readingHistory,
 } from './hydration-ui.js?v=7e';
 import { safety, review } from './information.js?v=7e';
-import { icon, logo, creatineModel } from './visual.js?v=7e';
+import { icon, logo, horizon } from './visual.js?v=9';
 import {
   KEY,
   read,
@@ -197,7 +197,7 @@ function persist() {
 function appearance() {
   const light = options.theme === 'system' ? !dark.matches : options.theme === 'light';
   document.documentElement.dataset.theme = light ? 'light' : 'dark';
-  document.querySelector('meta[name="theme-color"]').content = light ? '#f3f5f9' : '#0b1019';
+  document.querySelector('meta[name="theme-color"]').content = light ? '#f5f7f8' : '#0b1014';
   for (const sid of ids)
     document.documentElement.style.setProperty(
       '--graph-' + sid,
@@ -240,8 +240,8 @@ function header() {
   }
   $('mast').innerHTML = home
     ? `<div class="brand-row"><span class="brand">${logo}Lorenzo Stack</span>
-    <div class="clock"><button data-go="carry" aria-label="${day.vacation ? 'Travel kit' : 'School carry'}">${icon('carry', 19)}<span>${day.vacation ? 'Kit' : 'Carry'}</span></button><button data-go="settings" aria-label="Settings">${icon('settings',20)}</button></div></div>
-    <div class="hero-copy">${creatineModel}<div class="eyebrow">${weekdays(now)}</div><h1>${pretty(now, { month: 'long', day: 'numeric' })}</h1>${scenarioButton}</div>`
+    <div class="clock"><button data-go="carry" aria-label="${day.vacation ? 'Travel kit' : 'School carry'}">${icon('bag', 19)}<span>${day.vacation ? 'Kit' : 'Carry'}</span></button><button data-go="settings" aria-label="Settings">${icon('gear',21)}</button></div></div>
+    <div class="hero-copy">${horizon}<div class="eyebrow">${weekdays(now)}</div><h1>${pretty(now, { month: 'long', day: 'numeric' })}</h1><div class="day-actions">${scenarioButton}<button class="edit-day" data-action="activity" aria-label="Edit today’s routine">${icon('edit',16)}Edit routine</button></div></div>`
     : `<div class="subhead"><h1>${title}</h1>${active === 'analytics' && panel === 'history' ? (dayKey(selected) === key ? '' : '<button class="text" data-action="today">Today</button>') : scenarioButton}</div>`;
 }
 function scenarioSheet() {
@@ -269,7 +269,7 @@ function modal(title, content) {
   sheet.scrollTop = 0;
 }
 function ring(type, ratio) {
-  return `<span class="ring ${type}"><svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="31"/><circle cx="36" cy="36" r="31" pathLength="100" stroke-dasharray="${Math.min(100, ratio * 100)} 100" transform="rotate(-90 36 36)"/></svg>${icon(type, 25)}</span>`;
+  return `<span class="ring ${type}"><svg viewBox="0 0 72 72" aria-hidden="true"><circle cx="36" cy="36" r="31"/><circle cx="36" cy="36" r="31" pathLength="100" stroke-dasharray="${Math.min(100, ratio * 100)} 100" transform="rotate(-90 36 36)"/></svg>${icon(type, 28)}</span>`;
 }
 function quickWater() {
   return `<div class="quick" role="group" aria-label="Log water">${[...new Set([150, 250, h.bottle])].map((n) => `<button data-ml="${n}" aria-label="Log ${n} ml water">+${n} ml</button>`).join('')}<button data-action="drink" aria-label="Custom drink">Custom</button></div>`;
@@ -288,7 +288,7 @@ const doseQty = (item) =>
   item.id === 'd3' ? '5,000 IU + 100 mcg' : quantity(item.amount, item.supplement);
 function logButton(data, label, done) {
   return `<button class="log-button" ${data} aria-label="${done ? 'Undo' : 'Log'} ${label}" aria-pressed="${!!done}">
-    ${done ? icon('check', 19) : 'Log'}</button>`;
+    ${done ? icon('check', 19) : icon('add',16)+'Log'}</button>`;
 }
 function doseRow(item, d = day, date = key) {
   const done = d.checks[item.id],
@@ -307,7 +307,7 @@ function doseRow(item, d = day, date = key) {
   const details = `${item.locked && !done ? 'Locked · ' : item.manual && !done ? 'Manual · ' : ''}${(item.review || (date === key && item.minute < nowMin && item.carry)) && !done && !skipped ? 'Review · ' : ''}${scheduled}${stamp}${item.extra ? ' · earlier scenario' : ''}`;
   return `<div class="dose ${done ? 'done' : ''}" data-date="${date}">
     <button data-dose="${item.id}" class="row-main" aria-label="${name}, ${details}. Edit time or details">
-      <span class="glyph" style="--tint:var(--graph-${item.supplement})">${icon('pill', 19)}</span>
+      <span class="glyph" style="--tint:var(--graph-${item.supplement})">${icon(['caffeine','magnesium'].includes(item.supplement) ? 'tablet' : 'pill', 21)}</span>
       <span>${name}${editOnly ? '' : icon('next', 13)}<small>${details}</small></span>
       ${editOnly ? '<span class="edit-action">Edit</span>' : ''}
     </button>
@@ -315,8 +315,8 @@ function doseRow(item, d = day, date = key) {
 }
 function progress() {
   const { done, count } = stats(day);
-  return `<div class="progress glass"><button data-go="timeline" data-filter="pill">${ring('pill', done / count)}<span>Supplements<strong data-count="${done}">${done}<em> / ${count}</em></strong></span></button>
-    <button data-go="hydration">${ring('water', water.recorded / water.target)}<span>Water logged<strong><span id="water-number">${compact(water.recorded)}</span><em> ml</em></strong></span></button></div>`;
+  return `<div class="progress"><button data-go="timeline" data-filter="pill">${ring('pill', done / count)}<span>Supplements<strong data-count="${done}">${done}<em> / ${count}</em></strong></span></button>
+    <button data-go="hydration">${ring('water', water.recorded / water.target)}<span>Water<strong><span id="water-number">${compact(water.recorded)}</span><em> ml</em></strong></span></button></div>`;
 }
 function eventsOfDay() {
   const events = [];
@@ -402,7 +402,7 @@ function home() {
   const summary = stats(day);
   const bedtimeCaffeine = caffeineAt(state, session.date, forecast(day, nowMin), day.bed);
   const nextBlock = next
-    ? `<div class="section-title next-title"><h2>Next dose${upcoming.length > 1 ? 's' : ''}</h2><time>${time(next.at)} <span>· ${countDown(next.at)}</span></time></div>
+    ? `<div class="section-title next-title"><h2>Next dose${upcoming.length > 1 ? 's' : ''}</h2><time>${icon('clock',15)}${time(next.at)}<span>${countDown(next.at)}</span></time></div>
        <div class="surface group next-doses">${upcoming.map((x) => doseRow(x)).join('')}</div>`
     : `<button class="agenda surface day-status" data-go="timeline" data-filter="pill">${icon(summary.done === summary.count ? 'check' : 'timeline')}<span>${summary.done === summary.count ? 'All doses logged' : 'No upcoming doses'}</span>${icon('next',16)}</button>`;
   const showReminder = water.routine.bathroom && nowMin >= day.bed - 30 && nowMin < day.bed;
@@ -424,20 +424,21 @@ function home() {
   $('home').innerHTML = `${progress()}
  <div class="water-shortcut hydration-box">
    <button class="water-next" data-go="timeline" data-filter="water">
-     <strong>${nextWater?.to ? 'Training' : 'Next drink'}</strong><span>${nextWater ? `${periodTime(nextWater)} · ${ml(nextWater.ml)}${nextWater.kind === 'as-needed' ? ' if needed' : ''}` : 'None planned'}</span>${icon('next',14)}
+     <strong>${icon('water',17)}${nextWater?.to ? 'Training' : 'Next drink'}</strong><span>${nextWater ? `${periodTime(nextWater)} · ${ml(nextWater.ml)}${nextWater.kind === 'as-needed' ? ' if needed' : ''}` : 'None planned'}</span>${icon('next',14)}
    </button>
    ${quickWater()}
  </div>
- <div class="routine-line"><button data-action="activity" aria-label="Edit today’s routine">${icon('clock',17)}<span>${day.paused ? 'Paused · ' : ''}${water.gym ? 'Gym ' + time(water.gym.start) : 'No gym'} · Bed ${time(day.bed)}</span><strong>Edit routine</strong></button>
+ <div class="routine-line">${day.paused ? '<button data-action="activity" class="text">Adaptive timing paused</button>' : ''}
  ${water.gym && nowMin >= water.gym.end && nowMin <= water.gym.end + 90 ? `<p class="caption">After training, drink to thirst and replace sweat losses, even near bedtime.</p>` : ''}
  ${first ? `<button class="review-dose" data-date="${key}" data-dose="${first.id}">${icon('info',18)}Review ${doseName(first)} · ${time(first.minute)} ${icon('next', 16)}</button>` : ''}
 </div>
     ${showReminder ? '<p class="notice">Bathroom reminder before bed</p>' : ''}
     <div class="columns">
     <div>${nextBlock}
-    </div><div>${later.length ? '<div class="section-title"><h2>Later today</h2></div>' : ''}
-      <div class="surface group">${later.length ? later.map((e) => `<button class="agenda" data-go="timeline" data-at="${e.at}">${icon(e.type === 'logged' ? 'water' : e.type, 19)}<span>${eventTitle(e)}</span><time>${time(e.at)}</time></button>`).join('') : `<button class="agenda" data-go="history">${icon('calendar')}<span>Review your week</span>${icon('next', 16)}</button>`}</div>
+    </div><div>${later.length ? `<div class="section-title later-title"><h2>Later today</h2><button class="more-day" data-go="timeline" data-filter="all">Timeline ${icon("next",14)}</button></div>` : ''}
+      <div class="surface group later-list">${later.length ? later.map((e) => `<button class="agenda" data-go="timeline" data-at="${e.at}"><i class="event-symbol e-${e.type}">${icon(e.type, 19)}</i><span>${eventTitle(e)}</span><time>${time(e.at)}</time></button>`).join('') : `<button class="agenda" data-go="history">${icon('calendar')}<span>Review your week</span>${icon('next', 16)}</button>`}</div>
       <div class="surface group home-details">
+      ${later.some(e => e.type === 'sleep') ? '' : `<div class="day-summary">${icon('sleep',18)}Bedtime<time>${time(day.bed)}</time></div>`}
  <details id="why" ${expanded ? 'open' : ''}><summary>How today’s plan works</summary>
  ${reasons.map((x) => `<p>${x}</p>`).join('')}
  <p>Starting example ${ml(water.target)} · ${h.weight} kg reference. Food and drinks count as intake. Follow thirst, especially after training.</p>
@@ -1709,7 +1710,7 @@ if ('serviceWorker' in navigator) {
     history.replaceState(null, '', '/');
   }
   navigator.serviceWorker
-    .register('./sw.js?v=8a', { updateViaCache: 'none' })
+    .register('./sw.js?v=9', { updateViaCache: 'none' })
     .then(() => {
       navigator.serviceWorker.ready.then(() => ($('offline').textContent = 'Offline access ready'));
     })
