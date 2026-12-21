@@ -142,7 +142,7 @@ const poly = (points, x, y) =>
   points.map(([t, v], i) => `${i ? 'L' : 'M'}${x(t).toFixed(1)} ${y(v).toFixed(1)}`).join('');
 function chart({ curves, max, unit, title, width, compact, now, band, doses }) {
   const w = Math.max(255, Math.floor(width)),
-    h = compact ? 162 : 230,
+    h = compact ? (w>520?215:172) : 230,
     left = 45,
     right = 14,
     bottom = h - 24,
@@ -223,8 +223,8 @@ export function graphMarkup() {
 
     <div id="chart-reader"><div class="section-title"><label for="cursor"><strong>Chart time</strong></label><button class="text" id="follow-now">Now</button><output id="cursor-time" for="cursor"></output></div>
     <input id="cursor" type="range" min="${START}" max="${BED}" step="1" value="${START}">
-    </div><p class="axis-key" id="chart-key"></p>
-    <div class="k-tools"><small>Drag a chart or tap a dose.</small><button class="text" data-at-bed>Bedtime</button></div>
+    </div>
+    <div class="k-tools graph-guide"><details><summary>Chart key</summary><p class="axis-key" id="chart-key"></p><small>Drag a chart or tap a dose to change the time.</small></details><button class="text" data-at-bed>Bedtime</button></div>
     <div id="charts"></div>
     <p id="bed-summary" class="status"></p><details class="graph-filters">
       <summary>Compare and filter</summary>
@@ -304,6 +304,7 @@ export function setupGraphs(root, getData) {
     if (!currentData) return;
     const { list, other, prev, prefs } = currentData;
     slider.value = cursor;
+    slider.style.setProperty('--fraction', (slider.value - slider.min) * 100 / Math.max(1, slider.max - slider.min) + '%');
     slider.setAttribute('aria-valuetext', time(cursor));
     root.querySelector('#cursor-time').textContent = time(cursor);
     for (const marker of area.querySelectorAll('[data-cursor]')) {
@@ -399,13 +400,16 @@ export function setupGraphs(root, getData) {
           ) / 25,
         ) * 25,
       );
-    const administration = () =>
-      `<div class="track-events">${activeIds
-        .map(
-          (sid) =>
-            `<div class="track-row"><span>${supplements[sid].name}</span><div class="event-band" style="--series:${seriesColor(sid)}">${[list, ...(other ? [other] : [])].flatMap((doses, i) => doses.filter((dose) => dose.supplement === sid).map((dose) => `<span class="event-mark ${!dose.logged ? 'pending-dose' : ''} ${i ? 'compare' : ''}" style="left:${(100 * (dose.minute - START)) / (BED - START)}%" title="${time(dose.minute)} · ${quantity(dose.amount, sid)}${i ? ' · comparison' : ''}"></span>`)).join('')}</div></div>`,
-        )
-        .join('')}</div>`;
+    const administration = () => {
+      const lines = activeIds.map(sid => {
+        const events = [list, ...(other ? [other] : [])].flatMap((doses, i) =>
+          doses.filter(d => d.supplement === sid).map(d => ({...d, comparison: i === 1})));
+        const markers = events.map(d => `<span class="event-mark ${d.logged ? '' : 'pending-dose'} ${d.comparison ? 'compare' : ''}" style="left:${100*(d.minute-START)/(BED-START)}%"></span>`).join('');
+        const stamps = events.map(d => `<span>${d.comparison ? 'Comparison · ' : d.logged ? '● ' : '○ '}${time(d.minute)} · ${quantity(d.amount,sid)}</span>`).join('');
+        return `<div class="track-row"><span>${supplements[sid].name}</span><div aria-hidden="true" class="event-band" style="--series:${seriesColor(sid)}">${markers}</div><small>${stamps}</small></div>`;
+      });
+      return `<div class="track-events"><div class="track-scale"><span>${time(START)}</span><span>${time(BED)}</span></div>${lines.join('')}</div>`;
+    };
     const hiddenItems = allDoses.some(d=>!visible.has(d.supplement)) ||
       (prev.list.length && !visible.has('caffeine'));
     const restore = '<button class="text" data-restore-series>Show all supplements</button>';
@@ -448,12 +452,12 @@ export function setupGraphs(root, getData) {
             const stamps=list.filter(x=>x.supplement===sid).map(x=>`<button class="text" data-jump="${x.minute}">${x.logged?'● ':'○ '}${quantity(x.amount,sid)} at ${time(x.minute)}</button>`).join('');
             const peak=kind==='model'?lines[0].points.reduce((a,b)=>b[1]>a[1]?b:a):null;
             const info=ref?`<p>Study values · ${ref.unit} · approximate figure readings from a single dose. Times start at the first dose shown.</p><table class="study-table"><thead><tr><th>Hours</th><th>${ref.unit}</th></tr></thead><tbody>${ref.points.map(([h,v])=>`<tr><td>+${h}</td><td>${number(v)}</td></tr>`).join('')}</tbody></table>`:kind==='model'?`<div class="dose-split" data-split="${sid}"></div>`:'';
-            const solo=visible.size===1?'All profiles':'Focus';
+            const solo=visible.size===1?'Show all':'Isolate';
             return `<section class="profile" data-profile="${sid}" style="--series:${seriesColor(sid)}"><div class="chart-title"><h2>${supplements[sid].name}</h2><small>${heading}</small></div>
             <div class="profile-value" data-read="${sid}"></div>
             ${stamps?'<div class="stamp">'+stamps+'</div>':''}
           ${chart({ ...meta, curves: lines, max, unit, title: supplements[sid].name, compact: true, band: kind === 'model' && sid === 'caffeine' ? capBand : null })}
-          <div class="k-tools"><small>${peak&&peak[1]>0?'Highest shown · '+number(peak[1])+' mg at '+time(peak[0]):ref?'Study only · '+ref.unit:'Cumulative dose'}</small><button class="text" data-solo="${sid}" aria-label="${solo} · ${supplements[sid].name}">${solo}</button></div>
+          <div class="k-tools"><small>${peak&&peak[1]>0?'Peak · '+number(peak[1])+' mg at '+time(peak[0]):ref?'Study · '+ref.unit:'Cumulative intake'}</small><button class="text" ${shownIds.length===1 && visible.size===ids.length?"hidden":""} data-solo="${sid}" aria-label="${solo} · ${supplements[sid].name}">${solo}</button></div>
           ${noDose}${note ? `<details ${open.has(sid)?'open':''}><summary>${kind === 'reference' ? 'Study details' : sid==='b'?'Capsule contents & research':'About this track'}</summary>${info}<p class="caption">${note} ${extraStudy[sid]||''}</p>${sid==='b'?capsule(total(list,sid)):''}${recordTrail(recent,sid)}</details>` : ''}</section>`;
           })
           .join('') || '<p class="caption">Choose a supplement to display a graph.</p>';
@@ -462,7 +466,8 @@ export function setupGraphs(root, getData) {
     root.querySelector('#chart-reader').hidden = !shownIds.length;
     root.querySelector('#chart-key').hidden = !shownIds.length;
     root.querySelector('#bed-summary').hidden = !modeled.includes('caffeine');
-    root.querySelector('#dose-tracks').hidden = !shownIds.length;
+    root.querySelector('#dose-tracks').hidden = activeIds.length < 2 && !other;
+    root.querySelector('#show-all').hidden = !shownIds.length || visible.size === ids.length || visible.size === 1;
     root.querySelector('#dose-tracks-body').innerHTML = administration();
     const keys = [];
     if (modeled.length) keys.push(['model', 'Model']);
@@ -476,8 +481,10 @@ export function setupGraphs(root, getData) {
     root.querySelector('#chart-key').innerHTML = keys
       .map(([key, label]) => `<span><i class="key-${key}"></i>${label}</span>`)
       .join('');
+    root.querySelector('[data-pref="half"]').style.setProperty('--fraction',(prefs.half-2)*100/7+'%');
     root.querySelector('#half-value').textContent = `${prefs.half} hours`;
-    root.querySelector('#carryover-label').textContent = `Previous-day carryover: ${prev.label}.`;
+    root.querySelector('#carryover-label').hidden=!prefs.carryover;
+    root.querySelector('#carryover-label').textContent = `Previous day · ${prev.label}.`;
     const all = [...prev.list, ...list];
     root.querySelector('#bed-summary').textContent =
       `Bedtime caffeine · ~${bedtime(all, prefs.half).toFixed(1)} mg${prefs.sensitivity ? ` · ${number(bedtime(all, 2))}–${number(bedtime(all, 9))} mg across 2–9 h` : ''}${other ? ` · comparison ${bedtime([...prev.list, ...other], prefs.half).toFixed(1)} mg` : ''}.`;

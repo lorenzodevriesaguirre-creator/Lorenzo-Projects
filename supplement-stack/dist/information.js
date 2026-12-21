@@ -1,5 +1,5 @@
 import { sources, bLabel } from './data.js?v=7e';
-export const safety = () => `
+export const safety = (includeLabel=true) => `
         <details class="notes"><summary>Safety notes</summary>
           <p>This planner records a reported routine. Review it with a clinician, especially if taking prescription medication or experiencing adverse symptoms.</p>
           <p class="warning">The reported 5,000 IU daily vitamin D3 exceeds the adult upper intake limit of 4,000 IU. <a href="${sources.d3Limit}">NIH vitamin D guidance</a></p>
@@ -9,11 +9,11 @@ export const safety = () => `
           <p>Review the high folate content with your clinician. The label uses dietary folate equivalents. Tell your lab about biotin before testing because some assays can be affected. <a href="https://ods.od.nih.gov/factsheets/Biotin-HealthProfessional/">NIH biotin</a></p>
           <p>Confirm the actual D3 + K2 bottle label. The published Nutricost combination lists D3 5,000 IU and MK-7 100 mcg per softgel. NOW lists 200 mg elemental magnesium per two tablets. <a href="${sources.d3Label}">Nutricost D3 + K2</a> · <a href="${sources.magLabel}">NOW magnesium label</a></p>
         </details>
-        <details class="notes">
+        ${includeLabel?`<details class="notes">
           <summary>B-complex label</summary>
           <p>Amounts per one capsule, calculated as half the published two-capsule serving. Check your bottle if the label differs. <a href="${sources.bBrand}">Manufacturer</a> · <a href="${sources.bLabel}">Supplement Facts</a></p>
           <dl class="totals">${bLabel.map(([name, value, unit]) => `<div><dt>${name}</dt><dd>${value.toLocaleString('en-US')} ${unit}</dd></div>`).join('')}</dl>
-        </details>
+        </details>`:''}
 `;
 
 export function review(medicine) {

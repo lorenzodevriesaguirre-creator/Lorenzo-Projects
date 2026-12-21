@@ -210,7 +210,7 @@ function draw(canvas, parts, prefs) {
       const [px, py] = project([0, 0, z]);
       ctx.fillStyle = modelColor;
       ctx.textAlign = 'left';
-      ctx.font = '650 12px system-ui';
+      ctx.font = '650 13px system-ui';
       ctx.fillText(part.code, px + radius * scale + 9, py + 4);
     }
   }
@@ -247,7 +247,7 @@ export function carryMarkup() {
       .join('')}</div>
     <canvas id="pill-model" class="model" aria-label="Three-compartment pill container cutaway" role="img">Use the compartment list for capsule quantities and fit.</canvas>
 
-    <p class="caption center">Drag to rotate · Fit unverified</p>
+    <p class="caption center">Drag to rotate · Estimated fit</p>
   </div>
   <div class="carry-setup">
     <div class="section-title"><h2>Pack today</h2><p id="carry-count" class="status"></p></div>
@@ -273,6 +273,7 @@ export function setupCarry(root, getData) {
       button.setAttribute('aria-pressed', String(button.dataset.view === view.preset));
     az.value = view.angle;
     el.value = view.elevation;
+    for (const input of [az,el]) input.style.setProperty('--fraction', (input.value-input.min)*100/(input.max-input.min)+'%');
   };
   root.addEventListener('click', (event) => {
     const preset = event.target.closest('[data-view]')?.dataset.view;
@@ -332,8 +333,8 @@ export function renderCarry(root, list, prefs) {
       return `<section class="compartment" data-compartment="${part.id}">
       <details ${expanded.has(part.id) ? 'open' : ''}>
         <summary>
-          <span class="part-label"><strong><i class="swatch" style="--series:var(--graph-${part.id})"></i>${part.level} · ${part.code}</strong>
-          <small>${supplements[part.id].name}${times ? ` · ${times}` : ''}</small>
+          <span class="part-label"><strong><i class="swatch" style="--series:var(--graph-${part.id})"></i>${supplements[part.id].name}</strong>
+          <small>${part.level} · ${part.code.split(" · ")[1]} mg${times ? ` · ${times}` : ''}</small>
           ${fitWarning || sizeNote ? `<small class="${fitWarning ? 'warning' : 'muted'}">${[fitWarning, sizeNote].filter(Boolean).join(' · ')}</small>` : ''}</span>
           <span class="qty ${count ? 'filled' : ''}" style="--part:var(--graph-${part.id})">${count ? `×${count}` : 'Empty'}</span>
         </summary>

@@ -1,8 +1,8 @@
 import { setTiming } from './meals.js?v=7e';
 import { time } from './data.js?v=7e';
-import { isoTime, parseTime } from './hydration-ui.js?v=7e';
+import { isoTime, parseTime } from './hydration-ui.js?v=16';
 
-import { nightEnd } from './adaptive.js?v=7e';
+import { nightEnd } from './adaptive.js?v=16';
 
 const timing = (key, label, value) =>
   `<label class="field">${label}<input type="time" name="${key}" required value="${isoTime(value)}"></label>`;
@@ -41,15 +41,15 @@ export function routineEditor(modal, s, d, p, record, now, undo) {
  ${select('sweat', 'Sweating', { normal: 'Usual', heavy: 'Heavy' }, r.sweat || 'normal')}
  ${select('heat', 'Weather', { cool: 'Cool', moderate: 'Moderate', hot: 'Hot / humid' }, r.heat)}
  ${volume('extra', 'Water ± ml', r.extra, 600, -600)}
- </div><p class="caption">Adjust the session example based on your own losses and thirst.</p></details></div>
+ </div></details></div>
  <p class="caption" id="routine-note"></p>
  <label class="option"><input type="checkbox" name="bathroom" ${r.bathroom ? 'checked' : ''}>Bathroom reminder on Home</label>
  <p role="alert" class="warning" id="routine-error"></p>
- <button class="primary">Apply to today only</button>
+ <button class="primary">Apply today</button>
  <details><summary>Defaults &amp; adjustments</summary>
- <p class="caption">Use today’s changes on future days. A saved gym switch overrides weekday defaults.</p>
- <button class="text" name="defaults">Save as my new default</button>
- <button class="text" name="resetDay" formnovalidate>Restore today’s defaults</button>
+ <p class="caption">Saving gym status overrides weekday defaults.</p>
+ <button class="text" name="defaults">Save as default</button>
+ <button class="text" name="resetDay" formnovalidate>Restore defaults</button>
  <p class="caption">Keeps logs, skips and locked times.</p>
  ${undo ? '<button class="text" type="button" data-action="undo-plan">Undo last adjustment</button>' : ''}</details>
  </form>

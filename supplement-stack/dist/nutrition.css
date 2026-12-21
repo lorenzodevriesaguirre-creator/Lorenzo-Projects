@@ -243,17 +243,6 @@
     gap: 4px;
   }
 }
-@media (prefers-reduced-motion: no-preference) {
-  #nutrition .nbox {
-    animation: nslide 0.18s ease-out;
-  }
-  @keyframes nslide {
-    from {
-      opacity: 0.72;
-      transform: translateY(3px);
-    }
-  }
-}
 
 /* The diary has its own header so the meal context stays visible. */
 body[data-page='nutrition'] #mast {

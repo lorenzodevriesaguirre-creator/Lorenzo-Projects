@@ -12,7 +12,7 @@ export const notificationSettings = `<details id="phone">
     <button class="text" id="stop-push">Turn off notifications</button></div>
   </div>
   <p role="status" id="push-message" class="caption"></p>
-  <p class="caption" id="phone-info">Only unlogged items. Your phone syncs reminder times, water amounts and categories with Netlify. While closed, reminders use the last synced plan. Reopen online after changes or travel.</p>
+  <p class="caption" id="phone-info">Only unlogged items trigger reminders. Times, amounts and categories sync with Netlify. Reopen online after changes or travel.</p>
   <label class="option" id="foreground-option"><input type="checkbox" id="reminders">In-app supplement alerts</label>
 </details>`;
 

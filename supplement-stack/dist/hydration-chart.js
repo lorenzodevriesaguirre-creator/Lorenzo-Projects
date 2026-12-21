@@ -1,5 +1,5 @@
 import { time, quantity } from './data.js?v=7e';
-import { displayMl, foodTotal, intakeSnapshot, periodTime, waterTotal } from './hydration-plan.js?v=7e';
+import { displayMl, foodTotal, intakeSnapshot, periodTime, waterTotal } from './hydration-plan.js?v=16';
 
 const labels = {
   water: 'Plain water',
@@ -11,8 +11,8 @@ const labels = {
   supplement: 'Other supplements',
   planned: 'Projected water',
   recorded: 'Logged water',
-  combined: 'Projected water + meals',
-  loggedCombined: 'Logged water + meals',
+  combined: 'Projected + meals',
+  loggedCombined: 'Logged + meals',
 };
 const v = (key) => `var(--h-${key})`;
 const dot = (key, label = labels[key]) =>
@@ -157,9 +157,9 @@ function cumulative(plan, day, width, focus) {
     })
     .join('');
   return (
-    '<p class="chart-unit">ml · Solid logged · Dashed projection</p>' +
+    '<p class="chart-unit">ml · Solid logged · Dashed planned</p>' +
     frame.wrap(plotted, 'Cumulative estimated and logged water') +
-    `<div class="h-legend">${lines.map(key=>`<button class="water-key" data-water-line="${key}" aria-pressed="${focus===key}">${dot(colors[key],labels[names[key]])}</button>`).join('')}${plan.gym?dot('exercise','Training window'):''}${dot('sleep')}</div><small class="caption">${focus?'Tap the selected line to show all.':'Tap a label to isolate a line.'}</small>`
+    `<div class="h-legend">${lines.map(key=>`<button class="water-key" data-water-line="${key}" aria-pressed="${focus===key}">${dot(colors[key],labels[names[key]])}</button>`).join('')}${plan.gym?dot('exercise','Training window'):''}${dot('sleep')}</div>`
   );
 }
 function breakdown(plan, day) {
@@ -182,9 +182,9 @@ function breakdown(plan, day) {
           rows,
         ]) => `<section class="h-source"><div class="section-title"><h3>${label}</h3><strong>${displayMl(total(rows))}${(label==='Logged'?Object.values(day.meals):plan.meals).some(m=>m.unknown)?' · partial':''}</strong></div>
     <div class="h-stack" aria-hidden="true">${rows.map(([key, value]) => `<i style="width:${(100 * value) / max}%;background:${v(key)}"></i>`).join('')}</div>
-    <div class="h-legend">${rows.map(([key, value]) => dot(key, `${labels[key]} ${displayMl(value).replace(' ',' ')}${total(rows)?' · '+Math.round(100*value/total(rows))+'%':''}`)).join('')}</div></section>`,
+    <div class="h-legend">${rows.map(([key, value]) => dot(key, `<span>${labels[key]}</span><b>${displayMl(value).replace(' ',' ')}</b><small>${total(rows)?Math.round(100*value/total(rows))+'%':'—'}</small>`)).join('')}</div></section>`,
       )
-      .join('') + '<p class="caption">Meal water uses marked meals. Other drinks are separate.</p>'
+      .join('') + '<p class="caption">Other drinks excluded.</p>'
   );
 }
 export function drawHydration(mode, plan, day, width, focus='') {

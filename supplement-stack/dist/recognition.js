@@ -1,11 +1,11 @@
-import {gtin,badPanel} from './label.js?v=10';
-import {matches as findMatches} from './composition.js?v=12';
-export {parseLabel} from './label.js?v=10';
+import {gtin,badPanel} from './label.js?v=13';
+import {matches as findMatches} from './composition.js?v=16';
+export {parseLabel} from './label.js?v=13';
 import { food, round } from './meals.js?v=7e';
 import { pantry } from './pantry.js?v=7e';
 
 import { japaneseFoods } from './japan.js';
-import { japaneseItem } from './meal-review.js?v=12';
+import { japaneseItem } from './meal-review.js?v=16';
 
 // Used only to give manual and on-device searches some portion shortcuts.
 // Cloud estimates never use this parser.
@@ -357,14 +357,14 @@ export async function readLabel(canvas, lang) {
   }
 }
 let last = 0;
-export async function product(code) {
+export async function product(code,signal) {
   code=gtin(code);
   if (!/^(\d{8}|\d{12,14})$/.test(code)) throw Error('Enter a valid product number.');
   if (Date.now() - last < 1500) throw Error('Wait a moment before looking up another code.');
   last = Date.now();
   const r = await fetch(
-    'https://world.openfoodfacts.org/api/v2/product/' + code + '.json?fields=product_name,nutriments',
-    { signal: AbortSignal.timeout(12000) },
+    'https://world.openfoodfacts.org/api/v2/product/' + code + '.json?fields=product_name,nutriments,brands,ingredients_text,categories',
+    { signal: signal||AbortSignal.timeout(12000) },
   );
   if (r.status === 429) throw Error('Lookup limit reached. Use the label or a saved food.');
   if (!r.ok) throw Error('Product unavailable. Use the label or enter values.');
@@ -418,9 +418,47 @@ export async function product(code) {
   return {
     barcode: code,
     name: p.product_name || code,
+    ingredients: [p.brands,p.categories,p.ingredients_text].filter(Boolean).join(" ").slice(0,800),
     values,
     grams: 100,
     source: 'Open Food Facts · ' + code + ' · ODbL',
     note: 'Check serving and 100 g basis against package',
   };
+}
+
+// Reuse one bilingual OCR worker, one original at a time. A failed optical
+// pass must leave the visual model and the other package photos available.
+export async function readPanels(images,signal){
+  const texts=images.map(()=>'');
+  if(!images.some(c=>Math.max(c.width,c.height)>240))return texts;
+  let w,ended=false;
+  function finish(){ended=true;if(w){w.terminate().catch(()=>{});w=null}}
+  signal?.addEventListener('abort',finish,{once:true});
+  let timer;
+  async function run(){
+    if(!window.Tesseract)await script('tesseract.js@6.0.1/dist/tesseract.min.js');
+    if(ended)return;
+    w=await Tesseract.createWorker('jpn+eng');
+    if(ended)return finish();
+    for(const [i,c] of images.entries()){
+      if(ended)break;
+      if(Math.max(c.width,c.height)<=240)continue;
+      try{
+        let src=c;
+        if(Math.max(c.width,c.height)<1000){
+          src=document.createElement('canvas');
+          src.width=c.width*2;src.height=c.height*2;
+          src.getContext('2d').drawImage(c,0,0,src.width,src.height);
+        }
+        texts[i]=(await w.recognize(src)).data.text.slice(0,4000);
+        if(window.BarcodeDetector){
+          const codes=await new BarcodeDetector({formats:['ean_13','upc_a','ean_8']}).detect(c);
+          if(codes.length===1)texts[i]='GTIN '+gtin(codes[0].rawValue)+'\n'+texts[i];
+        }
+      }catch{}
+    }
+  }
+  try{await Promise.race([run(),new Promise(resolve=>timer=setTimeout(resolve,10000+images.length*4500))])}
+  catch{}finally{clearTimeout(timer);signal?.removeEventListener('abort',finish);finish()}
+  return texts;
 }

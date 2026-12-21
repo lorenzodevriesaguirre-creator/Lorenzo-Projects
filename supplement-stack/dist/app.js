@@ -1,11 +1,11 @@
 import {csv,selection,when} from './util.js?v=10';
-import {intakeSnapshot} from './hydration-plan.js?v=7e';
+import {intakeSnapshot} from './hydration-plan.js?v=16';
 import { logRecipe } from './meals.js?v=7e';
-import { nutritionView } from './nutrition.js?v=12';
-import { localDay, nightEnd, loggedMinute } from './adaptive.js?v=7e';
-import { routineEditor, saveRoutine, moveForm, volume } from './routine-ui.js?v=7e';
-import { notificationSettings, setupPhone } from './notifications.js?v=7e';
-import { reminderPlan } from './reminder-plan.js?v=7e';
+import { nutritionView } from './nutrition.js?v=16';
+import { localDay, nightEnd, loggedMinute } from './adaptive.js?v=16';
+import { routineEditor, saveRoutine, moveForm, volume } from './routine-ui.js?v=16';
+import { notificationSettings, setupPhone } from './notifications.js?v=16';
+import { reminderPlan } from './reminder-plan.js?v=16';
 import {
   clock,
   dayKey,
@@ -23,8 +23,8 @@ import {
   total,
   sources,
 } from './data.js?v=7e';
-import { carryMarkup, renderCarry, setupCarry } from './carry.js?v=7e';
-import { graphMarkup, setupGraphs } from './graphs.js?v=10';
+import { carryMarkup, renderCarry, setupCarry } from './carry.js?v=16';
+import { graphMarkup, setupGraphs } from './graphs.js?v=16';
 import {
   activities,
   foodTotal,
@@ -32,8 +32,8 @@ import {
   displayMl as ml,
   periodTime,
   hydrationPrefs,
-} from './hydration-plan.js?v=7e';
-import { chartReadout, drawHydration } from './hydration-chart.js?v=10';
+} from './hydration-plan.js?v=16';
+import { chartReadout, drawHydration } from './hydration-chart.js?v=16';
 import {
   preferences,
   referencesMarkup,
@@ -41,8 +41,8 @@ import {
   parseTime,
   sleepLabels,
   readingHistory,
-} from './hydration-ui.js?v=7e';
-import { safety, review } from './information.js?v=7e';
+} from './hydration-ui.js?v=16';
+import { safety, review } from './information.js?v=16';
 import { icon, logo, horizon } from './visual.js?v=9';
 import {
   KEY,
@@ -60,7 +60,7 @@ import {
   waterPlan,
   caffeineAt,
   schedule,
-} from './store.js?v=7e';
+} from './store.js?v=16';
 
 const $ = (id) => document.getElementById(id);
 const all = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -317,7 +317,7 @@ function doseRow(item, d = day, date = key) {
   return `<div class="dose ${done ? 'done' : ''}" data-date="${date}">
     <button data-dose="${item.id}" class="row-main" aria-label="${name}, ${details}. Edit time or details">
       <span class="glyph" style="--tint:var(--graph-${item.supplement})">${icon(['caffeine','magnesium'].includes(item.supplement) ? 'tablet' : 'pill', 21)}</span>
-      <span>${name}${editOnly ? '' : icon('next', 13)}<small>${details}</small></span>
+      <span>${name}${editOnly ? '' : icon('next', 13)}<small>${details.replace(/ (mg|mcg|IU|g|capsule)\b/g,' $1').replaceAll(' + ', ' + ')}</small></span>
       ${editOnly ? '<span class="edit-action">Edit</span>' : ''}
     </button>
     ${editOnly ? '' : logButton(`data-check="${item.id}"`, name, done)}</div>`;
@@ -437,24 +437,20 @@ function home() {
    </button>
    ${quickWater()}
  </div>
- <div class="routine-line">${day.paused ? '<button data-action="activity" class="text">Adaptive timing paused</button>' : ''}
- ${water.gym && nowMin >= water.gym.end && nowMin <= water.gym.end + 90 ? `<p class="caption">After training, drink to thirst and replace sweat losses, even near bedtime.</p>` : ''}
+ <div class="routine-line">${day.paused ? '<p class="caption">Adaptive timing paused</p>' : ''}
  ${first ? `<button class="review-dose" data-date="${key}" data-dose="${first.id}">${icon('info',18)}Review ${doseName(first)} · ${time(first.minute)} ${icon('next', 16)}</button>` : ''}
 </div>
     ${showReminder ? '<p class="notice">Bathroom reminder before bed</p>' : ''}
     <div class="columns">
     <div>${nextBlock}
-    </div><div>${later.length ? `<div class="section-title later-title"><h2>Later today</h2><button class="more-day" data-go="timeline" data-filter="all">Timeline ${icon("next",14)}</button></div>` : ''}
+    </div><div>${later.length ? `<div class="section-title later-title"><h2>Later today</h2></div>` : ''}
       <div class="surface group later-list">${later.length ? later.map((e) => `<button class="agenda" data-go="timeline" data-at="${e.at}"><i class="event-symbol e-${e.type}">${icon(e.type, 19)}</i><span>${eventTitle(e)}</span><time>${time(e.at)}</time></button>`).join('') : `<button class="agenda" data-go="history">${icon('calendar')}<span>Review your week</span>${icon('next', 16)}</button>`}</div>
-      <div class="surface group home-details">
+      <div class="surface group home-details" ${!reasons.length && bedtimeCaffeine < 0.05 && later.some(e=>e.type==="sleep") ? "hidden":""}>
       ${later.some(e => e.type === 'sleep') ? '' : `<div class="day-summary">${icon('sleep',18)}Bedtime<time>${time(day.bed)}</time></div>`}
- <details id="why" ${expanded ? 'open' : ''}><summary>How today’s plan works</summary>
+ ${reasons.length ? `<details id="why" ${expanded ? 'open' : ''}><summary>Plan adjustments</summary>
  ${reasons.map((x) => `<p>${x}</p>`).join('')}
- <p>Starting example ${ml(water.target)} · ${h.weight} kg reference. Food and drinks count as intake. Follow thirst, especially after training.</p>
- <p>Nearby drinks ease suggestions for 75 minutes. The two-hour taper, spacing, and 50 mg bedtime review flag are planning choices, not medical limits.</p>
- <p><a href="https://pubmed.ncbi.nlm.nih.gov/39377163/">Caffeine and sleep</a> · <a href="https://pubmed.ncbi.nlm.nih.gov/28985128/">Exercise hydration</a></p>
- ${undoPlan ? '<button data-action="undo-plan" class="text">Undo last adjustment</button>' : ''}</details>
-      ${bedtimeCaffeine >= 0.05 ? `<button class="agenda" data-go="kinetics">${icon('sleep')}<span>Bedtime caffeine <small>Logged + upcoming</small></span>~${bedtimeCaffeine.toFixed(1)} mg</button>` : ''}</div>
+ </details>` : ''}
+      ${bedtimeCaffeine >= 0.05 ? `<button class="agenda" data-go="kinetics">${icon('analytics')}<span>Bedtime caffeine <small>Logged + upcoming</small></span>~${bedtimeCaffeine.toFixed(1)} mg</button>` : ''}</div>
     </div></div>`;
 }
 function totals(d) {
@@ -590,7 +586,7 @@ function timeline() {
     timelineFilter === 'water'
       ? `<span>${ml(water.recorded)} logged</span><button class="text" data-action="drink">${icon('add', 16)} Add drink</button>`
       : timelineFilter === 'pill'
-        ? `<span>${summary.done} of ${summary.count} logged</span><button class="text" data-action="routine">Edit routine ${icon('next', 15)}</button>`
+        ? `<span>${summary.done} of ${summary.count} logged</span><button class="text" data-action="routine">Edit routine</button>`
         : `<span>${summary.done}/${summary.count} doses · ${ml(water.recorded)}</span><button class="text" data-action="activity">Edit routine</button>`;
   const saved = all('#timeline .day-tools details').map((x) => x.open);
   $('timeline').innerHTML = `<div class="day-bar">
@@ -607,9 +603,9 @@ function timeline() {
     <div class="flow" id="upcoming">${later.map((g) => agendaStop(g, next)).join('')}</div>
     ${!later.length ? `<p class="day-end">${groups.length ? 'Nothing else scheduled today.' : 'No scheduled entries today.'}</p>` : ''}
     <div class="surface group day-tools" ${timelineFilter === 'meal' ? 'hidden' : ''}>
-      ${timelineFilter === 'water' ? `<button class="agenda" data-go="hydration">${icon('water')}<span>Hydration details</span>${icon('next', 16)}</button>` : showDoses ? totals(day) : ''}
-      ${showDoses && otherDoses(day).length ? '<button data-action="other-dose" class="text">Log an unplanned supplement</button>' : ''}
-      ${showDoses ? '<button data-action="reset" class="text">Clear supplement log</button>' : ''}
+      ${timelineFilter === 'water' ? `<button class="agenda" data-go="hydration">${icon('water')}<span>Water analysis</span>${icon('next', 16)}</button>` : showDoses ? totals(day) : ''}
+      ${showDoses && otherDoses(day).length ? `<button data-action="other-dose" class="text extra-log">${icon("add",17)}Log extra dose</button>` : ''}
+      ${showDoses && (Object.values(day.checks).some(Boolean)||Object.values(day.skip||{}).some(Boolean)) ? '<button data-action="reset" class="text reset-log">Clear supplement log</button>' : ''}
     </div>`;
   all('#timeline .day-tools details').forEach((x, i) => (x.open = !!saved[i]));
 }
@@ -633,7 +629,7 @@ function renderPack() {
   const items = carryList();
   const n = items.filter((x) => day.packed[x.id]).length;
   $('packing').hidden = !items.length;
-  $('packing').querySelector('summary').textContent = `Packing list · ${n} of ${items.length}`;
+  $('packing').querySelector('summary').innerHTML = `${icon('timeline',18)}Packing list <span>${n} of ${items.length}</span>`;
   $('packed').innerHTML =
     items
       .map(
@@ -662,7 +658,7 @@ function editDrink(date = key, type = 'water', index = -1, amount = '', at = now
     <label class="field">Drink<select name="kind">${choose({ water: 'Plain water', other: 'Other beverage' }, type)}</select></label>
     <div class="fields"><label class="field">Volume (ml)<input min="1" max="5000" required type="number" inputmode="numeric" name="ml" value="${current?.ml ?? amount}"></label>
     <label class="field">Time<input type="time" name="at" required max="${date === key && nowMin < 1440 ? isoTime(nowMin) : '23:59'}" value="${isoTime(current?.at ?? Math.min(at, nowMin))}"></label></div>
-    <p class="caption">${current ? (current.source === 'schedule' || current.slot ? 'Timeline entry' : 'Manual entry') + ' · ' : ''}Milk is counted with meals.</p>
+    <p class="caption">${current ? (current.source === 'schedule' || current.slot ? 'Timeline entry' : 'Manual entry') + ' · ' : ''}Log milk with meals.</p>
     <button class="primary">Save drink</button>${current ? '<button class="text" name="remove" formnovalidate>Delete entry</button>' : ''}</form>`,
   );
   if (period) $('drink-form').dataset.period = period;
@@ -690,13 +686,11 @@ function waterUI() {
     <div id="h-cursor-panel"><div class="section-title"><label for="h-cursor">Chart time</label><button id="water-live" class="text">Now</button><output id="h-time"></output></div>
     <input type="range" id="h-cursor"><div class="water-data"><span></span><span>Logged</span><span>Projected</span><div id="h-readout"></div></div>
     <div class="water-nav"><button id="earlier-event" class="text">‹ Previous log</button><button id="later-event" class="text">Next log ›</button></div></div>
-    <div id="quick"></div><h2>Water sources</h2><div id="source-bars"></div>
-    <details><summary>Water history & totals</summary><div id="water-days"></div><button id="water-export" class="text">Export water CSV</button></details>
-    <details id="logs"><summary>Drinks & meals</summary><div id="water-sources"></div><div id="drink-list"></div><div id="meal-list"></div></details>
-    <details><summary>Drinking periods</summary><div id="h-periods"></div></details>
-    <details><summary>Timing & training</summary><div id="advice"></div></details>
+    <div class="section-title sources-title"><h2>Water sources</h2><button class="text" data-action="drink">${icon('add',16)} Add drink</button></div>
+    <div id="source-bars"></div>
+    <details id="logs"><summary>Drinks & meals</summary><div id="drink-list"></div><div id="meal-list"></div></details>
     <details><summary>Sleep & energy</summary><div id="feedback"></div></details>
-    ${referencesMarkup()}`;
+    ${referencesMarkup()}<button id="water-export" class="text">Export water CSV</button>`;
   $('water-live').onclick=()=>{waterCursor=null;readWater()};
   for(const [id,sign] of [['earlier-event',-1],['later-event',1]])$(id).onclick=()=>{
     const next=waterEvent(sign);
@@ -770,11 +764,13 @@ function readWater() {
   slider.min = wake;
   slider.max = bedtime;
   slider.value = cursor;
+  slider.style.setProperty('--fraction', (slider.value - slider.min) * 100 / Math.max(1, slider.max - slider.min) + '%');
   slider.setAttribute('aria-valuetext', time(cursor));
   $('h-time').textContent = when(cursor);
   $('water-live').hidden=waterCursor==null;
   $('earlier-event').disabled=waterEvent(-1)==null;
   $('later-event').disabled=waterEvent(1)==null;
+  $("earlier-event").parentElement.hidden=$("earlier-event").disabled && $("later-event").disabled;
   selection(key,'water',{cursor:waterCursor,focus:waterFocus});
   $('h-readout').innerHTML = chartReadout('cumulative', water, water.record, cursor);
   const line = $('h-cursor-line');
@@ -788,58 +784,28 @@ function readWater() {
 function plotWater() {
   $('h-plot').innerHTML = drawHydration('cumulative', water, water.record, $('h-plot').clientWidth,waterFocus);
   $('source-bars').innerHTML = drawHydration('breakdown', water, water.record);
-  const days=Array.from({length:7},(_,i)=>{
-    const date=shift(session.date,i-6),r=state.hdays[dayKey(date)];
-    const meals=Object.values(r?.meals||{});
-    return `<span>${shortDate(date)}</span><b>${r?.water?.length?ml(waterTotal(r.water)):'—'}</b><b>${meals.length?ml(foodTotal(meals))+(meals.some(x=>x.unknown)?'*':''):'—'}</b>`;
-  }).join('');
-  const meals=Object.values(record.meals).sort((a,b)=>a.at-b.at);
-  const periods=water.remaining.map(x=>`<div><span>${periodTime(x)}${x.kind==='as-needed'?' · optional':''}</span><b>${ml(x.ml)}</b></div>`).join('');
-  $('water-days').innerHTML=`<div class="water-data"><span>Date</span><span>Plain</span><span>Meals</span>${days}</div><small>— No log · * Partial</small>
-    ${meals.length?'<h3>Logged meals</h3>'+meals.map(m=>`<div><span>${when(m.at)} · ${escape(m.recipe?.name||'Meal')}</span><b>${ml(foodTotal([m]))}${m.unknown?'*':''}</b></div>`).join(''):''}
-    <h3>Remaining water</h3>${periods||'<p>No more planned drinks.</p>'}`;
-
   readWater();
 }
 function hydration() {
-  const food = foodTotal(water.meals);
-  const mealLogged = foodTotal(Object.values(record.meals));
   const next = water.next;
   $('water-summary').innerHTML =
     `<div class="water-stats"><div><span>Water logged</span><strong>${ml(water.recorded)}</strong></div>
       <div><span>Still planned</span><strong>${ml(Math.max(0, water.forecast - water.recorded))}</strong></div></div>
-    <p class="h-next">${next ? `Next · ${periodTime(next)} · ${ml(next.ml)}${next.to ? ' across training' : next.kind === 'as-needed' ? ' as needed' : ''}` : 'Drink to thirst. No catch-up needed.'}</p>`;
-  const gymWater = waterTotal(water.remaining.filter(w => w.kind === 'exercise'));
-  $('water-sources').innerHTML = `<dl class="h-totals">
-    <div><dt>Food & milk logged</dt><dd>${ml(mealLogged)}</dd></div>
-    <div><dt>Food & milk planned</dt><dd>${ml(Math.max(0,food - mealLogged))}</dd></div>
-    <div><dt>Other drinks</dt><dd>${ml(water.other)}</dd></div>
-    <div><dt>Gym water planned</dt><dd>${ml(gymWater)}</dd></div></dl>`;
-  $('quick').innerHTML = quickWater();
+    ${next ? `<button class="text h-next" data-go="timeline" data-filter="water" data-at="${next.at}">Next · ${periodTime(next)} · ${ml(next.ml)}${next.kind==='as-needed'?' if needed':''} ${icon('next',14)}</button>` : ''}`;
   $('drink-list').innerHTML = records(key);
   $('meal-list').innerHTML = water.mealRows
     .map(
       (m) =>
-        `<label class="option"><input type="checkbox" data-meal="${m.id}" ${m.skipped ? 'disabled' : ''} ${record.meals[m.id] ? 'checked' : ''}>${m.name} · ${m.skipped ? 'Skipped' : '~' + ml(m.milk + m.solid)}</label><button class="text" data-edit-meal="${m.id}">Edit ${m.name.toLowerCase()}</button>`,
+        `<label class="option"><input type="checkbox" data-meal="${m.id}" ${m.skipped ? 'disabled' : ''} ${record.meals[m.id] ? 'checked' : ''}>${m.name} · ${m.skipped ? 'Skipped' : '~' + ml(m.milk + m.solid)}</label><button class="text" data-edit-meal="${m.id}" aria-label="Edit ${m.name}">Edit</button>`,
     )
     .join('');
-  $('h-periods').innerHTML =
-    `<p class="caption">${water.adjusted ? 'Projection includes logged water and remaining suggestions. Drink to thirst.' : 'Flexible examples. Follow thirst and sweating.'}</p>` +
-    water.remaining
-      .map(
-        (x) =>
-          `<div class="h-line"><span>${periodTime(x)}<small>${x.name}</small></span>${ml(x.ml)}</div>`,
-      )
-      .join('');
-  $('advice').innerHTML =
-    `<p>Ease routine drinking from ${time(water.reduced)}. Use enough for pills, thirst or recovery. No evening catch-up.</p><p>${water.routine.heat === 'hot' ? 'In heat or humidity, keep water available. ' : ''}Spread training water across the session and adjust to sweating.</p>${water.routine.bathroom ? `<p>Bathroom reminder before ${time(day.bed)}</p>` : ''}<button class="text" data-action="activity">Edit routine</button>`;
   $('h-total-water').textContent =
-    `${ml(water.forecast)} projected water + ${ml(food)} food and milk = ${ml(water.forecast + food)} estimated. Other beverages are listed separately.`;
+    `Plain water plan · ${ml(water.target)}. Recent drinks affect the next 75 minutes. Taper starts at ${time(water.reduced)}.`;
   const prev = state.hdays[dayKey(shift(session.date, -1))];
   $('feedback').innerHTML =
-    `<div class="fields"><label class="field">Bathroom trips last night<select id="sleep">${choose({ '': 'Prefer not to record', ...sleepLabels }, prev?.sleep)}</select></label>
-    <label class="field">Energy today<select id="energy">${choose({ '': 'Prefer not to record', 1: '1 · Low', 2: '2', 3: '3', 4: '4', 5: '5 · High' }, String(record.energy))}</select></label></div>
-    <p class="caption">${readingHistory(state.hdays)}</p><p class="caption">Partial logs can affect this comparison. If helpful, shift routine water earlier while allowing for thirst and recovery.</p>`;
+    `<div class="fields"><label class="field">Bathroom trips last night<select id="sleep">${choose({ '': 'Unrecorded', ...sleepLabels }, prev?.sleep)}</select></label>
+    <label class="field">Energy today<select id="energy">${choose({ '': 'Unrecorded', 1: '1 · Low', 2: '2', 3: '3', 4: '4', 5: '5 · High' }, String(record.energy ?? ''))}</select></label></div>
+    <p class="caption">${readingHistory(state.hdays)}</p><p class="caption">Incomplete logs can affect the comparison.</p>`;
   plotWater();
 }
 function historyView() {
@@ -875,29 +841,34 @@ function historyView() {
     <div class="section-title daily-log"><h2>Daily log</h2><input aria-label="Choose record date" type="date" id="record-date" value="${cleanDate(selected)}" max="${cleanDate(now)}"></div>
     ${
       d
-        ? `<h3>${scenario(planId(d)).name}</h3><p class="caption" ${showCaffeine ? '' : 'hidden'}>Logged caffeine · ${total(taken(d), 'caffeine')} mg · ~${caffeineAt(state, selected, taken(d), d.bed ?? 1290).toFixed(1)} mg at bedtime${prefs.carryover ? ' · includes ' + previous(state, selected).label.toLowerCase() : ''}</p>
+        ? `<h3 class="log-plan">${icon('pill',16)}${scenario(planId(d)).name} · ${stats(d).done} of ${stats(d).count} logged</h3><p class="caption" ${showCaffeine ? '' : 'hidden'}>Logged caffeine · ${total(taken(d), 'caffeine')} mg · ~${caffeineAt(state, selected, taken(d), d.bed ?? 1290).toFixed(1)} mg at bedtime${prefs.carryover ? ' · includes ' + previous(state, selected).label.toLowerCase() : ''}</p>
     ${units(d)
       .map((x) => doseRow(x, d, k))
       .join('')}${totals(d)}`
         : '<p>No supplement record</p>'
     }
-    <div class="section-title"><h3>Drinks</h3><button class="text" data-add-past="${k}">Add drink</button></div>${logs || '<p class="caption">No drinks logged</p>'}
-    <p class="caption">Meal water · ${ml(foodTotal(Object.values(r?.meals || {})))} ${r?.energy ? ' · Energy ' + r.energy + '/5' : ''} ${sleepLabels[r?.sleep] ? ' · ' + sleepLabels[r.sleep] : ''}</p>
-    <details><summary>Daily trends</summary><table><thead><tr><th>Day</th><th>Checks</th><th>Water</th><th>Caffeine</th></tr></thead><tbody>${week
-      .map((t) => {
-        const item = state.days[dayKey(t)],
-          drinks = state.hdays[dayKey(t)]?.water;
-        return `<tr><td>${shortDate(t)}</td><td>${item ? stats(item).percent + '%' : '·'}</td><td>${drinks?.length ? ml(waterTotal(drinks)) : '·'}</td><td>${item ? total(taken(item), 'caffeine') + ' mg' : '·'}</td></tr>`;
-      })
-      .join('')}</tbody></table></details>`;
+    <div class="section-title"><h3 class="log-drinks">${icon('water',16)}${r?.other?.length ? "Drinks" : "Water"} · ${ml(waterTotal(r?.water||[])+waterTotal(r?.other||[]))}</h3><button class="text" data-add-past="${k}">Add drink</button></div>${logs || '<p class="caption">No entries</p>'}
+    <p class="caption">${[Object.keys(r?.meals||{}).length?'Meal water · '+ml(foodTotal(Object.values(r.meals))):'',r?.energy?'Energy '+r.energy+'/5':'',sleepLabels[r?.sleep]].filter(Boolean).join(' · ')}</p>
+    <details><summary>Daily trends</summary><table class="trend-grid"><thead><tr><th>Day</th><th>Water</th><th>Meals</th><th>Caffeine</th></tr></thead><tbody>${week
+      .map(t=>{
+        const id=dayKey(t),plan=state.days[id],entry=state.hdays[id],meals=Object.values(entry?.meals||{});
+        return `<tr><td>${shortDate(t)}</td><td>${entry?.water?.length?ml(waterTotal(entry.water)):'–'}</td><td>${meals.length?ml(foodTotal(meals))+(meals.some(x=>x.unknown)?'*':''):'–'}</td><td>${plan?total(taken(plan),'caffeine')+' mg':'–'}</td></tr>`;
+      }).join('')}</tbody></table><p class="caption">Plain water and meal moisture · * Partial</p></details>`;
+}
+const canVibrate = typeof navigator.vibrate === 'function';
+const feedbackKey = 'lorenzo-log-haptics';
+function confirmLog() {
+  if (!canVibrate || !$('log-haptics')?.checked || !$('save-warning').hidden) return;
+  try { navigator.vibrate(10); } catch { /* Optional device feedback. */ }
 }
 function settingsUI() {
   $('settings').innerHTML =
     `<div class="surface group preferences">
-    <h2>Appearance</h2>
+    <h2 class="pref-title">${icon("midday",19)}${canVibrate ? 'Appearance & feedback' : 'Appearance'}</h2>
     <div class="segment">${['dark', 'light', 'system'].map((theme) => `<button data-theme-choice="${theme}">${theme[0].toUpperCase() + theme.slice(1)}</button>`).join('')}</div>
+    ${canVibrate ? '<label class="option"><input id="log-haptics" type="checkbox">Vibrate when logging</label>' : ''}
     </div><div class="surface group preferences">
-    ${notificationSettings}</div><div class="section-title"><h2>Routine defaults</h2></div><div class="surface group"><details><summary>Supplement times</summary><div class="fields">${Object.entries(
+    ${notificationSettings}</div><div class="section-title"><h2 class="pref-title">${icon("clock",19)}Routine defaults</h2></div><div class="surface group"><details><summary>Supplement times</summary><div class="fields">${Object.entries(
       {
         breakfast: 'Morning stack',
         morning: 'Morning focus',
@@ -909,20 +880,27 @@ function settingsUI() {
       .join('')}</div>
       <label class="option"><input type="checkbox" data-pref="evening">Evening L-theanine</label>
       <label class="option"><input type="checkbox" data-pref="early">Early Sunday tyrosine</label>
-      <p class="caption">All routines follow this device’s time zone.</p>
+      <p class="caption">Local time · ${Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
     </details>${preferences()}
-    <details><summary>Inventory & refills</summary><p class="caption">Enter what’s left now. Use grams for creatine, tablets for magnesium and counts for the others. Logs update the balance. Refill dates use the current mode and today’s remaining plan.</p><div id="stock"></div></details>
+    <details><summary>Inventory & refills</summary><p class="caption">Enter remaining stock. Logging a dose updates the balance and refill date.</p><div id="stock"></div></details>
     </div>
-    <div class="section-title"><h2>Health &amp; safety</h2></div>
+    <div class="section-title"><h2 class="pref-title">${icon("info",19)}Health &amp; safety</h2></div>
     <div class="surface group"><details><summary>Prescription review</summary><label class="field">Medication names, optional<input type="text" id="medication" maxlength="200" autocomplete="off" value="${escape(options.medicine)}"></label>
-    <div id="review"></div><p class="caption">Saved on this device and included in your export. Check interactions with a pharmacist.</p></details>
+    <div id="review"></div><p class="caption">Included in backups. Check interactions with a pharmacist.</p></details>
     ${safety()}</div>
-    <div class="section-title"><h2>Your data</h2></div><div class="surface group"><p class="caption">Stored on this device · ${Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
+    <div class="section-title"><h2 class="pref-title">${icon("bookmark",19)}Your data</h2></div><div class="surface group"><p class="caption device-note">Logs are stored on this device.</p>
     <button class="agenda" data-action="export"><span>Export local backup</span>${icon('next', 16)}</button>
     <button class="agenda" data-action="import"><span>Restore backup</span>${icon('next', 16)}</button><input hidden type="file" accept=".json,application/json" id="restore">
     <p id="offline" class="caption"></p></div>`;
 }
 settingsUI();
+if (canVibrate) {
+  const feedback = $('log-haptics');
+  try { feedback.checked = storage.getItem(feedbackKey) === '1'; } catch {}
+  feedback.onchange = () => {
+    try { storage.setItem(feedbackKey, feedback.checked ? '1' : '0'); } catch {}
+  };
+}
 const phone = setupPhone((choices) => reminderPlan(state, day, water, choices, session.date), toast, () => !conflict && !locked && $('save-warning').hidden);
 
 function controls() {
@@ -948,7 +926,7 @@ function controls() {
 const nutrition = nutritionView($('nutrition'), {
   context: () => ({state,day,record,water,now:nowMin,date:session.date,key}),
   commit() { persist(); draw(); },
-  modal, toast, go, refreshClock,
+  modal, toast, go, refreshClock, confirmLog,
 });
 function draw() {
   header();
@@ -962,7 +940,8 @@ function draw() {
     $('school-kit').hidden = day.vacation;
     $('trip-kit').hidden = !day.vacation;
     if (day.vacation) {
-      $('trip-kit').innerHTML = schedule(day).map((group) => {
+      const trip = stats(day);
+      $('trip-kit').innerHTML = `<div class="trip-progress"><div>${icon('bag',20)}Today’s kit</div><b>${trip.done} of ${trip.count} logged</b><span><i style="width:${trip.percent || 0}%"></i></span></div>`+schedule(day).map((group) => {
         const rows = group.doses.filter((x) => x.id !== 'k2').map((x) => doseRow(x));
         return `<div class="section-title"><h2>${group.title}</h2><time>${time(group.minute)}</time></div>
           <div class="surface group">${rows.join('')}</div>`;
@@ -1012,6 +991,7 @@ function go(route, at, filter) {
     timelinePosition = { key, scenario: planId(day), at: nowMin, scroll: $('viewport').scrollTop };
   }
   if (route === 'timeline' && !resume) focusDay(filter ?? (at === undefined ? timelineFilter : 'all'));
+  const changedPage = active !== route;
   active = route;
   document.body.dataset.page = active;
   for (const page of pages) $(page).hidden = active !== page;
@@ -1023,14 +1003,8 @@ function go(route, at, filter) {
   draw();
   $('viewport').scrollTo(0, resume ? timelinePosition.scroll : 0);
   if (route === 'timeline' && at !== undefined) jump(at);
-  if (!matchMedia('(prefers-reduced-motion:reduce)').matches) {
-    $(active).animate(
-      [
-        { opacity: 0.45, transform: 'translateY(10px)' },
-        { opacity: 1, transform: 'translateY(0)' },
-      ],
-      { duration: 320, easing: 'cubic-bezier(.18,.95,.25,1.14)' },
-    );
+  if (changedPage && !matchMedia('(prefers-reduced-motion:reduce)').matches) {
+    $(active).animate([{ opacity: .84 }, { opacity: 1 }], { duration: 125, easing: 'ease-out' });
   }
 }
 // Offer missing identifiers for records only, never append them to recommendations.
@@ -1057,6 +1031,7 @@ function captureDoses(d, ids) {
 }
 function mark(date, id, value, skip = false, amount, k2) {
   const d = state.days[date];
+  const adding = value != null && !d.checks[id];
   d.actual ||= {};
   d.skip ||= {};
   const base = units(d).find((x) => x.id === id) ?? otherDoses(d).find((x) => x.id === id);
@@ -1081,6 +1056,7 @@ function mark(date, id, value, skip = false, amount, k2) {
   }
   persist();
   draw();
+  if (adding) confirmLog();
 }
 function doseSheet(date, id) {
   const d = state.days[date],
@@ -1114,8 +1090,8 @@ function doseSheet(date, id) {
     </div>
     <button class="primary">${d.checks[id] ? 'Save entry' : 'Log as taken'}</button>
     ${unplanned && !d.checks[id] ? '' : `<button class="text" name="skip" formnovalidate>${d.checks[id] || d.skip?.[id] ? 'Clear entry' : 'Mark skipped'}</button>`}</form>
-    <p class="caption">Only log what you took. Avoid doubling up.</p>
-    <a href="${sources[linkId]}">Product or study reference</a>${review(options.medicine)}${safety()}`,
+
+    <a href="${sources[linkId]}">Product or study reference</a>${review(options.medicine)}${safety(item.supplement==='b')}`,
   );
 }
 function activitySheet() {
@@ -1182,10 +1158,12 @@ $('sheet').onsubmit = (e) => {
     f.at.oninput = () => f.at.setCustomValidity('');
     return;
   }
+  let added = false;
   if (form.id === 'drink-form') {
     const old = +ds.index >= 0 ? state.hdays[ds.date][ds.type].splice(+ds.index, 1)[0] : null;
 
     if (action !== 'remove') {
+      added = !old;
       const drink = addDrink(ds.date, f.kind.value, +f.ml.value, actualAt, ds.period || old?.slot);
       if (old?.at === actualAt) drink.offset = old.offset;
       if (old?.id) drink.id = old.id;
@@ -1197,6 +1175,7 @@ $('sheet').onsubmit = (e) => {
     if (action === 'remove') delete record.meals[ds.id];
     else if (action === 'skip') day.mealSkip[ds.id] = !day.mealSkip[ds.id];
     else {
+      added = !record.meals[ds.id];
       day.mealSkip[ds.id] = false;
       record.meals[ds.id] = {
         ...record.meals[ds.id],
@@ -1251,6 +1230,7 @@ $('sheet').onsubmit = (e) => {
   $('sheet').close();
   persist();
   draw();
+  if (added) confirmLog();
   restoring = false;
 };
 function selectDate(date) {
@@ -1290,6 +1270,7 @@ function meal(id) {
   }
   persist();
   draw();
+  if (!previous) confirmLog();
   toast(previous ? 'Meal removed' : 'Meal logged', () => {
     if (previous) record.meals[id] = previous;
     else delete record.meals[id];
@@ -1333,10 +1314,9 @@ document.addEventListener('click', (event) => {
     return;
   }
   if (a.show) {
-    const pinned = document.querySelector('.day-bar').offsetTop;
     focusDay(a.show);
     timeline();
-    $('viewport').scrollTop = Math.min(pinned, $('viewport').scrollTop);
+    $('viewport').scrollTop = 0;
     document.querySelector(`[data-show="${a.show}"]`).focus({ preventScroll: true });
     return;
   }
@@ -1387,22 +1367,10 @@ document.addEventListener('click', (event) => {
   }
   if (a.ml) {
     if (a.period && !water.periods.some((w) => w.slot === a.period && !w.skipped)) return;
-    const before = water.recorded;
     const drink = addDrink(key, 'water', +a.ml, nowMin, a.period);
     persist();
     draw();
-    const target = $('water-number');
-    if (target && active === 'home' && !matchMedia('(prefers-reduced-motion:reduce)').matches) {
-      const start = performance.now();
-      function animate(t) {
-        const progress = Math.min(1, Math.max(0, (t - start) / 380));
-        target.textContent = compact(
-          Math.round(before + (water.recorded - before) * (1 - (1 - progress) ** 3)),
-        );
-        if (progress < 1) requestAnimationFrame(animate);
-      }
-      requestAnimationFrame(animate);
-    }
+    confirmLog();
     toast(`${ml(+a.ml)} logged at ${time(nowMin)}`, () => {
       const index = record.water.indexOf(drink);
       if (index < 0) return;
@@ -1420,7 +1388,7 @@ document.addEventListener('click', (event) => {
     modal(
       'Water · ' + time(w.at),
       `<p class="caption">${w.name} · ${ml(w.ml)}${w.warning ? ' · ' + w.warning : ''}</p>
- <button class="primary" data-add-period="${w.slot}">Log actual drink</button>${moveForm(w.slot, w.at, day.waterMoves?.[w.slot], w.ml)}`,
+ <button class="primary" data-add-period="${w.slot}">Log drink</button>${moveForm(w.slot, w.at, day.waterMoves?.[w.slot], w.ml)}`,
     );
     return;
   }
@@ -1443,7 +1411,7 @@ document.addEventListener('click', (event) => {
     case 'other-dose':
       modal(
         'Record only',
-        `<p class="caption">Only enter something already taken. Tap an existing dose on the timeline to correct it.</p><div data-date="${key}">${otherDoses(
+        `<p class="caption">Only record doses already taken.</p><div data-date="${key}">${otherDoses(
           day,
         )
           .map(
@@ -1756,7 +1724,7 @@ if ('serviceWorker' in navigator) {
     history.replaceState(null, '', '/');
   }
   navigator.serviceWorker
-    .register('./sw.js?v=12', { updateViaCache: 'none' })
+    .register('./sw.js?v=16', { updateViaCache: 'none' })
     .then(() => {
       navigator.serviceWorker.ready.then(() => ($('offline').textContent = 'Offline access ready'));
     })

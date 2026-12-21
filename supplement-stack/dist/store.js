@@ -1,4 +1,4 @@
-import { loggedMinute, applyDay, adaptWater, doseSchedule, nightEnd } from './adaptive.js?v=7e';
+import { loggedMinute, applyDay, adaptWater, doseSchedule, nightEnd } from './adaptive.js?v=16';
 import { load, openDay, exposure } from './model.js?v=7e';
 import {
   dayKey,
@@ -10,7 +10,7 @@ import {
   clock,
   recommended,
 } from './data.js?v=7e';
-import { hydrationStore, hydrationPrefs } from './hydration-plan.js?v=7e';
+import { hydrationStore, hydrationPrefs } from './hydration-plan.js?v=16';
 
 export const KEY = 'lorenzo-planner-v3';
 export const shift = (date, n) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + n, 12);

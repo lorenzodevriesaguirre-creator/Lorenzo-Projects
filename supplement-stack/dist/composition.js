@@ -1,11 +1,13 @@
+import {published} from './evidence.js?v=13';
+import {badPanel} from './label.js?v=13';
 // Search local food tables, and fill gaps only. All values are per 100 g edible weight.
 import {pantry} from './pantry.js?v=7e';
 import {food} from './meals.js?v=7e';
 import {japaneseFoods} from './japan.js';
-import {nutrients,vitamins,minerals} from './references.js?v=10';
+import {nutrients,vitamins,minerals} from './references.js?v=16';
 const micro = [...vitamins,...minerals];
 export const countMicro = item => micro.filter(k=>Number.isFinite(item.values?.[k])).length;
-export const sparse = item => !item.code && !item.match && !item.noAutoMatch && countMicro(item)<12;
+export const sparse = item => !item.code && !item.published && !item.match && !item.noAutoMatch && countMicro(item)<12;
 const norm = text => text.normalize('NFKC').toLowerCase()
   .replace(/\b(crisps|potato crisps)\b/g,'potato chips').replace(/\bchoc\b/g,'chocolate')
   .replace(/\byoghurt\b/g,'yogurt').replace(/\b(sweets|candies)\b/g,'candy')
@@ -16,6 +18,13 @@ const words = s => [...new Set(norm(s).split(' ').filter(x=>x && !['a','an','the
 const signature = a => a.slice().sort().join(' ');
 const aliases = new Map();
 for(const [id,phrases] of Object.entries({
+  '2708408':'steamed white rice|plain white rice|cooked white rice|white rice cooked without fat|白ご飯|白米|ご飯',
+  '2705968':'skinless grilled chicken breast|grilled skinless chicken breast|grilled chicken breast',
+  '05062':'raw chicken breast','11091':'steamed broccoli|boiled broccoli|cooked broccoli','11090':'raw broccoli|ブロッコリー',
+  '2705412':'oat milk','2708202':'tortilla chips','2708206':'doritos nacho cheese',
+  '2707920':'oreo|oreo cookies|オレオ|chocolate sandwich cookies','2708150':'cheese crackers',
+  '19109':'kitkat|kit kat|キットカット','19155':'snickers|snickers bar','19160':'twix',
+  '25071':'senbei|rice crackers|せんべい','2708260':'chocolate covered pretzels',
   '01006':'brie|brie cheese|ブリー|ブリーチーズ|ブリーチーズミニ',
   '01007':'camembert|camembert cheese|カマンベール|カマンベールチーズ',
   '01009':'cheddar|cheddar cheese|チェダーチーズ','01018':'edam|edam cheese',
@@ -90,15 +99,19 @@ async function build() {
         values:Object.fromEntries(columns.flatMap((k,i)=>r[i+1]==null?[]:[[k,r[i+1]]]))};
     }});
   }
-  const index=new Map(),ids=new Map(),vocabulary=new Set();
+  const postings=new Map(),index=new Map(),ids=new Map(),vocabulary=new Set();
   for(const row of rows){
     ids.set(row.id,row);
     if(!index.has(row.sig))index.set(row.sig,[]);
     index.get(row.sig).push(row);
-    for(const token of row.terms)vocabulary.add(token);
+    for(const token of row.terms){
+      vocabulary.add(token);
+      if(!postings.has(token))postings.set(token,[]);
+      postings.get(token).push(row);
+    }
   }
   for(const sig of aliases.keys())for(const token of sig.split(' '))vocabulary.add(token);
-  return {rows,index,ids,vocabulary};
+  return {rows,index,ids,vocabulary,postings};
 }
 function direct(db,terms){
   const key=signature(terms);
@@ -177,22 +190,106 @@ export function fill(item,record) {
     values[k]=v;
     keys.push(k);
   }
-  if(!keys.length)return item;
+  if(keys.includes('water')&&badPanel(values)){delete values.water;keys.splice(keys.indexOf('water'),1)}
+  if(!keys.length||badPanel(values))return item;
   // Do not create impossible totals by mixing a label with a generic reference.
   if((values.protein||0)+(values.fat||0)+(values.carbs||0)>106)return item;
   return {...item,values,match:{keys,source:record.source,url:record.url,name:record.name,code:record.code}};
 }
 // A generic prediction must not erase a meaningful qualifier from the original.
-const qualifiers=new Set('vegan plant nondairy imitation substitute dairyfree skim fatfree lowfat reduced nonfat light diet unsalted salted sweetened unsweetened fried baked raw cooked dry dried candied breaded filled pastry cracker sandwich sauce soup salad cake pizza flavour flavored flavoured'.split(' '));
+const qualifiers=new Set('vegan plant nondairy imitation substitute dairyfree skim fatfree lowfat reduced nonfat light diet unsalted salted sweetened unsweetened fried baked raw cooked dry dried candied stuffed croissant dip spread breaded filled pastry cracker sandwich sauce soup salad cake pizza flavour flavored flavoured'.split(' '));
 function keepsQualifiers(original,suggestion){
   const terms=words(suggestion);
   return words(original).every(t=>!qualifiers.has(t)||terms.includes(t));
 }
+// Pack names are often just marketing. Resolve recognisable categories from
+// identity and ingredient combinations, then check the actual composition.
+function category(item,context){
+  const n=norm(item.name).replace(/(\p{Script=Katakana}) (?=\p{Script=Katakana})/gu,'$1');
+  const c=norm([item.ingredients||'',context].join(' '));
+  if(/\b(vegan|imitation|plant|nondairy|substitute|free|protein|powder|reduced|diet|low|unsalted|gluten|infant|baby)\b|豆乳|プロテイン|無塩/.test(n)||/\b(vegan|plant based|dairy free|milk substitute)\b/.test(c))return [];
+  if(/\b(brie|bri|bree|camembert)\b|ブリーチーズ|カマンベール/.test(n)){
+    if(/\b(stuffed|croissant|pastry|baked|fried|cracker|sandwich|bread|wrap|pizza|burger|filled|breaded|dip|spread|flavour|flavor|sauce|soup|salad|truffle|cranberry)\b/.test(n))return [];
+    return [/camembert|カマンベール/.test(n)?'01007':'01006'];
+  }
+  if(/\b(kit ?kat|キットカット)\b|キットカット/.test(n)&&!/(matcha|white|抹茶|dark|ice cream)/.test(n))return ['19109'];
+  if(/\bsnicker\b/.test(n)&&!/(ice cream|almond|crisp)/.test(n))return ['19155'];
+  if(/\btwix\b/.test(n)&&!/(peanut|ice cream)/.test(n))return ['19160'];
+  if(/reese.*(peanut butter|cup)/.test(n))return ['19150'];
+  if(/\boreo\b|オレオ|chocolate sandwich cookie/.test(n)&&!/(ice cream|cake|golden|double|shake|bar|thin)/.test(n))return ['2707920','18166'];
+  if(/(pocky|ポッキー|biscuit stick|cookie stick)/.test(n)&&!/(matcha|strawberry|almond|抹茶|いちご)/.test(n)&&/chocolate|cocoa|チョコ|カカオ/.test(n+' '+c))return ['28350'];
+  if(/\b(cheez it|goldfish|cheese cracker)\b/.test(n))return [/goldfish/.test(n)?'2708152':/cheez/.test(n)?'2708151':'2708150'];
+  if(/\bcheeto\b/.test(n))return ['2708203'];
+  if(/dorito|nacho cheese tortilla/.test(n)&&/nacho|ナチョ/.test(n))return ['2708206'];
+  if(/\b(tortilla chip|corn tortilla chip)\b/.test(n))return ['2708202'];
+  if(/senbei|せんべい|煎餅|rice cracker/.test(n))return ['25071'];
+  if(/potato chip|ポテトチップス|うすしお|\b(lay(?: s|s)?|walker|pringles?)\b/.test(n)||
+    (/potato|じゃがいも|馬鈴薯/.test(c)&&/oil|植物油/.test(c)&&/salt|食塩/.test(c)&&!/(starch|でん粉)$/.test(c)&&item.values.kcal>400)){
+    if(/sour cream|サワークリーム/.test(n))return ['2709424','19043'];
+    if(/bbq|barbecue/.test(n))return ['2709423','19042'];
+    return ['2709422','19411'];
+  }
+  if(/gumm(y|i)|グミ/.test(n)||/gelatin|ゼラチン/.test(c)&&/glucose syrup|水あめ/.test(c)&&item.values.carbs>60)return ['2710359'];
+  if(/hazelnut.*(spread|cocoa)|nutella/.test(n)||/hazelnut/.test(c)&&/cocoa/.test(c)&&/spread/.test(n))return ['2710289'];
+  if(/chocolate chip cookie/.test(n))return ['2707909'];
+  if(/(chocolate coated pretzel|chocolate covered pretzel)/.test(n))return ['2708260'];
+  if(/\b(milk chocolate|ミルクチョコレート)\b/.test(n)&&!/(nut|cookie|caramel|wafer|biscuit|raisin|filled|spread|cake)/.test(n))return ['19120'];
+  if(/(plain|greek|ギリシャ)/.test(n)&&/yogurt|ヨーグルト/.test(n)&&!/(fruit|vanilla|berry|honey|chocolate)/.test(n))return /greek|ギリシャ/.test(n)?['01256','01287','01293']:[];
+  if(/\b(grilled|roasted) chicken breast\b/.test(n)&&!/(sandwich|wrap|sauce|breaded|fried|salad)/.test(n))return ['2705968','05064'];
+  return [];
+}
+const stop=new Set('classic original natural regular style traditional authentic plain premium imported brand us japan japanese fresh delicious flavor flavour product supermarket pack snack bag bite size piece with a the and of in from nfs as to ns'.split(' '));
+function rank(db,item,context=''){
+  if(!item.name||!item.values||!compatible(item.values,item.values))return [];
+  const terms=foodTerms(item.name).filter(t=>!stop.has(t)&&db.postings.has(t)&&!/^\d+$/.test(t));
+  const hints=new Set(words(context+' '+(item.ingredients||'')).filter(t=>!stop.has(t)));
+  const named=category(item,context);
+  const pool=new Set(named.map(k=>db.ids.get(k)).filter(Boolean));
+  for(const t of terms)for(const r of db.postings.get(t))pool.add(r);
+  const candidates=[];
+  for(const r of pool){
+    const family=named.includes(r.id);
+    const hits=terms.filter(t=>r.terms.includes(t));
+    if(!family&&(!hits.length||hits.length<Math.min(2,terms.length)||hits.length<terms.length*.6))continue;
+    const food=r.get();
+    if(!compatible(item.values,food.values)||countMicro(food)<8)continue;
+    const fit=['kcal','protein','fat','carbs'].reduce((s,k)=>s+(item.values[k]==null?0:Math.abs(item.values[k]-food.values[k])/Math.max(k==='kcal'?30:4,item.values[k],food.values[k])),0);
+    const wordsInCommon=r.terms.filter(t=>hints.has(t)).length;
+    const quality=hits.length/Math.max(1,terms.length);
+    const gaps=r.terms.filter(t=>!terms.includes(t)&&!stop.has(t)&&!hints.has(t)).length;
+    const score=(family?4:0)+quality+Math.min(.45,wordsInCommon*.15)-gaps*.09-fit+.003*countMicro(food);
+    const safe=family||(terms.length>=2&&quality===1&&gaps<=1&&keepsQualifiers(item.name,r.name)&&keepsQualifiers(r.name,item.name)&&fit<.6);
+    candidates.push({food,score,safe});
+  }
+  return candidates.sort((a,b)=>b.score-a.score).slice(0,6);
+}
+export async function shortlist(item,context){
+  return rank(await(catalog ||= build()),item,context).map(x=>x.food);
+}
+// Protein-rich gelatin candy differs from starch gummies. Estimate the
+// gelatin and carbohydrate fractions from the label, not the serving size.
+function gelatinCandy(db,item,context){
+  const identity=norm(item.name), list=norm([context,item.ingredients].join(' '));
+  if(/vegan|pectin|fortified|vitamin|sugar free|supplement|cbd|ゼラチン不使用/.test(identity+' '+list))return item;
+  if(!(/gumm[yi]|グミ/.test(identity)||/gelatin|ゼラチン/.test(list)&&/glucose syrup|水あめ/.test(list)))return item;
+  const {protein,carbs,fat}=item.values;
+  if(!(protein>=3&&protein<=12&&carbs>60&&carbs<=88&&fat<=1))return item;
+  const part=(code,g)=>({...db.ids.get(code).get(),grams:Math.round(g*100)/100});
+  const gelatin=protein*100/db.ids.get('19177').get().values.protein;
+  const sweet=carbs*100/db.ids.get('2710359').get().values.carbs;
+  if(gelatin+sweet>=100)return item;
+  const result=composite(item,[part('19177',gelatin),part('2710359',sweet),part('14411',100-gelatin-sweet)]);
+  if(result!==item)result.match.name='Gelatin gummy candy';
+  return result;
+}
 // Do not replace measured values, rejected estimates or an existing match.
-export async function enrich(item,suggestion='') {
+export async function enrich(item,suggestion='',context='') {
   if(item.match || item.noAutoMatch || !item.values || !item.name)return item;
   if(suggestion && !keepsQualifiers(item.name,suggestion))return item;
+  if(/\b(?:vegan|dairy[ -]?free|plant[ -]?based)\b|植物性/i.test(context+' '+item.name)&&/\b(?:cheese|brie|bri|cheddar|beef|pork|chicken|camembert|milk chocolate|whole milk|greek yogurt)\b/i.test(item.name))return item;
   const db=await (catalog ||= build());
+  if(!suggestion&&!item.code)item=published(item,context);
+  if(item.published||item.code||/\b[sz]avas\b|ザバス/i.test(item.name))return item;
   const query=suggestion||item.name;
   let options=candidates(db,query);
   // Plain Greek yogurt requires a fat-level choice when the label omits it.
@@ -200,11 +297,17 @@ export async function enrich(item,suggestion='') {
     Number.isFinite(item.values.fat) && Number.isFinite(item.values.kcal)){
     options=['01256','01287','01293'].map(code=>db.ids.get(code));
   }
-  const best=bestRecord(options,item.values);
+  let best=bestRecord(options,item.values);
+  if(!best && !suggestion){
+    const mix=gelatinCandy(db,item,context);
+    if(mix!==item)return mix;
+    const [first,next]=rank(db,item,context);
+    if(first?.safe&&(!next || first.score-next.score>.2 || compatible(first.food.values,next.food.values)))best=first.food;
+  }
   if(!best || item.code===best.code || countMicro(best)<8)return item;
   if(/\bNFS\b/i.test(best.name) && !compatible(item.values,best.values))return item;
   if(suggestion && !compatible(item.values,best.values))return item;
-  if(item.code && !compatible(item.values,best.values))return item;
+
   const filled=fill(item,best);
   if(filled===item)return item;
   filled.match.method=suggestion?'AI suggestion':'Automatic match';
@@ -212,8 +315,8 @@ export async function enrich(item,suggestion='') {
 }
 // Run on every ingredient in an analysis, including the ingredients returned
 // by the recipe fallback. Keep results in the same order and never add servings.
-export async function matchIngredients(items) {
-  return Promise.all(items.map(item=>enrich(item).catch(()=>item)));
+export async function matchIngredients(items,contexts=[]) {
+  return Promise.all(items.map((item,i)=>enrich(item,'',contexts[i]?.text||'').catch(()=>item)));
 }
 export async function matchBreakdown(item,parts){
   if(item.noAutoMatch||item.match||!parts.length)return item;
@@ -230,6 +333,7 @@ export async function matchBreakdown(item,parts){
 }
 // For mixed foods accept only recognised ingredients and a mass/energy-consistent recipe.
 export function composite(item,parts) {
+  if(/\b(?:vegan|dairy[ -]?free|plant[ -]?based)\b/i.test(item.name)&&parts.some(x=>/\b(?:cheese|milk|egg|beef|chicken|pork|gelatin)\b/i.test(x.name)&&!/soy|almond|oat |coconut|vegan/i.test(x.name)))return item;
   if(!parts.length||parts.some(x=>!x.code || !(x.grams>0)))return item;
   if(parts.length===1&&!keepsQualifiers(item.name,parts[0].name))return item;
   const weight=parts.reduce((s,x)=>s+x.grams,0);

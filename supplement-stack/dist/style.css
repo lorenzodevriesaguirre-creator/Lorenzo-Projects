@@ -546,12 +546,11 @@ button {
   padding: 0;
   min-height: 44px;
   touch-action: manipulation;
-  transition:
-    transform 0.19s cubic-bezier(0.19, 1, 0.33, 1.4),
-    background 0.2s;
+  transition: background-color 120ms ease-out, opacity 90ms ease-out;
 }
-button:active {
-  transform: scale(0.966);
+button:enabled:active {
+  opacity: .78;
+  transition-duration: 0s;
 }
 :focus-visible {
   outline: 3px solid var(--accent);
@@ -849,12 +848,6 @@ body[data-phase='night'] #mast {
 .ring circle:first-child {
   opacity: 0.22;
 }
-.ring circle + circle {
-  animation: ring 0.52s ease-out;
-}
-.ring.water > svg + svg {
-  animation: bob 4s ease-in-out 2;
-}
 .section-title {
   min-height: 46px;
   margin: 16px 0 5px;
@@ -978,9 +971,6 @@ body[data-phase='night'] #mast {
   color: var(--accent);
   font-weight: 700;
   background: color-mix(in srgb, var(--accent) 14%, transparent);
-}
-#nav button[aria-current] svg {
-  animation: pop 0.32s cubic-bezier(0.2, 1.6, 0.6, 1);
 }
 body.full #nav {
   display: none;
@@ -1395,10 +1385,6 @@ body.full #nav {
 .chart path[data-kind='model'] {
   stroke-width: 2.6;
 }
-.chart,
-.h-svg {
-  animation: draw 0.37s ease-out;
-}
 .plot-legend,
 .chart-unit,
 .axis-key,
@@ -1411,9 +1397,6 @@ body.full #nav {
 }
 .h-totals {
   gap: 1px 14px;
-}
-#quick {
-  margin-bottom: 19px;
 }
 #analytics > div.expanded {
   position: fixed;
@@ -1515,13 +1498,10 @@ summary {
 }
 summary:after {
   border-color: var(--muted);
-  transition: transform 0.25s;
+  transition: transform 140ms ease-out;
 }
 details[open] {
   padding-bottom: 11px;
-}
-details[open] > :not(summary) {
-  animation: appear 0.23s ease-out;
 }
 details p,
 .notes,
@@ -1578,7 +1558,7 @@ dialog {
   overscroll-behavior: contain;
 }
 dialog[open] {
-  animation: rise 0.3s cubic-bezier(0.22, 0.94, 0.38, 1.11);
+  animation: rise 160ms ease-out;
 }
 dialog::backdrop {
   background: #02091b8a;
@@ -1756,39 +1736,10 @@ dialog .field {
     color: var(--accent);
   }
 }
-@keyframes pop {
-  from {
-    transform: scale(0.65);
-  }
-}
-@keyframes bob {
-  50% {
-    transform: translateY(-2px);
-  }
-}
-@keyframes ring {
-  from {
-    stroke-dasharray: 0 100;
-  }
-}
-@keyframes appear {
-  from {
-    opacity: 0.35;
-    transform: translateY(-5px);
-  }
-}
 @keyframes rise {
   from {
-    opacity: 0.6;
-    transform: translateY(45px);
-  }
-}
-@keyframes draw {
-  from {
-    clip-path: inset(0 100% 0 0);
-  }
-  to {
-    clip-path: inset(0);
+    opacity: 0.82;
+    transform: translateY(10px);
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1979,23 +1930,6 @@ body.full #viewport {
     display: none;
   }
 }
-@supports (interpolate-size: allow-keywords) {
-  @media (prefers-reduced-motion: no-preference) {
-    details {
-      interpolate-size: allow-keywords;
-    }
-    details::details-content {
-      height: 0;
-      overflow: clip;
-      transition:
-        height 0.23s ease-out,
-        content-visibility 0.23s allow-discrete;
-    }
-    details[open]::details-content {
-      height: auto;
-    }
-  }
-}
 #phone-label {
   margin-left: auto;
   color: var(--accent);
@@ -2086,18 +2020,6 @@ body.full #viewport {
   border: 2px solid var(--series);
   background: var(--surface);
 }
-@media (prefers-reduced-motion: no-preference) {
-  #upcoming .moment {
-    animation: adaptive-in 0.18s ease-out;
-  }
-  @keyframes adaptive-in {
-    from {
-      opacity: 0.78;
-      transform: translateY(3px);
-    }
-  }
-}
-
 #activity-form > .primary {
   position: sticky;
   bottom: 0;

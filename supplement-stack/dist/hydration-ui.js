@@ -6,7 +6,7 @@ import {
   settings,
   timings,
   waterTotal,
-} from './hydration-plan.js?v=7e';
+} from './hydration-plan.js?v=16';
 
 export const isoTime = (minute) =>
   `${String(Math.floor(minute / 60) % 24).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
@@ -59,12 +59,12 @@ export function preferences() {
   return `  <details><summary>Activity and timing</summary><div class="fields">
     <label class="field">Activity override<select data-hpref="activity">${options({ auto: 'Use scenario', ...activities })}</select></label>
     <label class="field">Conditions<select data-hpref="heat">${options({ cool: 'Cool', moderate: 'Moderate', hot: 'Hot or humid' })}</select></label>
-    ${field('weight', 'Reference weight', 'number', 'kg')}${field('bottle', 'Bottle size', 'number', 'ml')}
+    ${field('bottle', 'Bottle size', 'number', 'ml')}
     ${field('wake', 'Wake time', 'time')}${field('bed', 'Bedtime', 'time')}
     ${field('weekdayStart', 'Weekday gym start', 'time')}${field('sundayStart', 'Sunday gym start', 'time')}
-    ${field('duration', 'Exercise duration', 'number', 'min')}${field('extra', 'Training water adjustment', 'number', 'ml')}
-  </div><p class="caption">Weight is a reference only. Add or subtract training water if it suits your actual sweating, duration and thirst. Heat changes the guidance only.</p>
-  <label class="option"><input type="checkbox" data-hpref="bathroom"> Show a bathroom reminder on Home</label>
+    ${field('duration', 'Exercise duration', 'number', 'min')}${field('extra', 'Extra training water', 'number', 'ml')}
+  </div><p class="caption">Bottle size sets the Home shortcut.</p>
+  <label class="option"><input type="checkbox" data-hpref="bathroom"> Bathroom reminder on Home</label>
   </details>
   <details><summary>Meals and moisture</summary><div class="h-meal-settings">
     <h3>Breakfast</h3><div class="fields">
@@ -89,7 +89,7 @@ export function preferences() {
 export function referencesMarkup() {
   return `  <details class="notes"><summary>Calculations and sources</summary>
     <p id="h-total-water"></p>
-    <p>These are flexible examples. Charts show intake or estimated food moisture. They do not measure hydration, retention or urine output.</p>
+    <p>Charts estimate intake, including meal moisture. They do not measure hydration. The plan uses a two-hour taper and does not scale with body weight.</p>
     ${references.map(([name, url, description]) => `<p><a href="${url}">${name}</a> · ${description}</p>`).join('')}
   </details>`;
 }

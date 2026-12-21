@@ -42,7 +42,7 @@ export function parseLabel(text) {
   return values;
 }
 export function bases(text){
-  return [...new Set([...normalize(text).matchAll(/(?:\bper\b|serving size|1食分?|1袋|1包装|1個)[^\d\n]{0,8}(\d+(?:[.,]\d+)?)\s*g\b|(\d+(?:[.,]\d+)?)\s*g(?:当たり|あたり)/gi)].map(m=>Number((m[1]||m[2]).replace(',','.'))))];
+  return [...new Set([...normalize(text).matchAll(/(?:\bper\b|serving size|serv[.] size|1食分?|1袋|1包装|1個)(?:[ \t:_]*(?:\d+ +[a-z]+s?)?[^\d\n]{0,8})(\d+(?:[.,]\d+)?)\s*g\b|(\d+(?:[.,]\d+)?)\s*g(?:当たり|あたり)/gi)].map(m=>Number((m[1]||m[2]).replace(',','.'))))];
 }
 export function labelledGrams(text){
   const all=bases(text);

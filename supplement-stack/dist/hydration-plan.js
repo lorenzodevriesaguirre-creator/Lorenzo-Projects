@@ -186,7 +186,7 @@ export function buildHydration(id, prefs, supplementEvents) {
       const at = shifted ? Math.max(wake, reduced - 30 - 20 * movedEarlier++) : Math.max(wake, original);
       const name =
         slot === 'evening'
-          ? 'For evening supplements or thirst'
+          ? 'Evening supplements'
           : slot === 'recovery'
             ? 'After training'
             : shifted
