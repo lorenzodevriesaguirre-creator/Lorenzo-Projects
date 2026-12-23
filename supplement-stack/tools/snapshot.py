@@ -7,6 +7,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 
 SITE = "https://lorenzosupplementstack.netlify.app/"
 ROOT = pathlib.Path(__file__).resolve().parents[1]
@@ -15,11 +16,21 @@ ALLOWED = re.compile(r"(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9
 
 
 def download(path):
-    return subprocess.check_output([
+    command = [
         "curl", "--proto", "=https", "--fail", "--silent", "--show-error",
-        "--max-time", "60", "--retry", "2", "--max-filesize", "10485760",
-        SITE + path,
-    ])
+        "--connect-timeout", "10", "--max-time", "30", "--max-filesize", "10485760",
+    ]
+    url = SITE + path
+    try:
+        return subprocess.check_output(command + ["--retry", "1", url])
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode != 28:  # Only retry a timeout on a fresh cache key.
+            raise
+        separator = "&" if "?" in path else "?"
+        fresh = f"{url}{separator}backup={time.time_ns()}"
+        return subprocess.check_output(command + [
+            "--http1.1", "--header", "Cache-Control: no-cache", "--retry", "1", fresh,
+        ])
 
 
 def manifest(worker):
