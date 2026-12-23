@@ -1,6 +1,6 @@
-import { mealSchedule } from './meals.js?v=17';
+import { mealSchedule } from './meals.js?v=18';
 import { plan, planId, entries, TIMES, dayKey, clock, time } from './data.js?v=7e';
-import { buildHydration, defaults, foodTotal, waterTotal } from './hydration-plan.js?v=16';
+import { buildHydration, defaults, waterTotal, routineDefaults, sweatSummary } from './hydration-plan.js?v=18';
 import { exposure } from './model.js?v=7e';
 
 export const nightEnd = (bed, wake) => (bed < wake ? bed + 1440 : bed);
@@ -34,14 +34,16 @@ export function localDay(s, date) {
   const yesterday = new Date(date.getFullYear(), date.getMonth(), date.getDate() - 1, 12);
   const prior = s.days[dayKey(yesterday)];
   const minute = clock(date);
-  const until = prior?.endOfDay ?? nightEnd(s.h.bed, s.h.wake);
-  const overnight = minute + 1440 <= until && minute < (s.days[dayKey(date)]?.routine?.wake ?? s.h.wake);
+  const base = routineDefaults(s,s.options?.vacation);
+  const until = prior?.endOfDay ?? nightEnd(base.bed, base.wake);
+  const overnight = minute + 1440 <= until && minute < (s.days[dayKey(date)]?.routine?.wake ?? base.wake);
   return { date: overnight ? yesterday : date, minute: minute + (overnight ? 1440 : 0) };
 }
 
 export function routine(s, d, record) {
   const changes = d.routine || {};
-  const h = { ...s.h, ...d.activityToday, ...changes };
+  const base = routineDefaults(s,d.vacation);
+  const h = { ...routineDefaults(s,d.vacation,changes), ...d.activityToday, ...changes };
   const adaptive = !d.paused;
   const mode = record.training
     ? record.training.activity === 'sunday'
@@ -50,13 +52,14 @@ export function routine(s, d, record) {
     : h.activity === 'auto'
       ? defaults[planId(d)]
       : h.activity;
-  const start = record.training?.start ?? (mode === 'sunday' ? h.sundayStart : h.weekdayStart);
-  if (record.training) {
-    h.duration = record.training.end - start;
-    h[mode === 'sunday' ? 'sundayStart' : 'weekdayStart'] = start;
-  }
   const bed = nightEnd(h.bed, h.wake);
-  const baseBed = nightEnd(s.h.bed, s.h.wake);
+  const overnight=(at)=>bed>=1440 && at<=bed-1440 ? at+1440 : at;
+  const start = record.training?.start ?? overnight(mode === 'sunday' ? h.sundayStart : h.weekdayStart);
+  if(gymMode(mode)) h[mode === 'sunday' ? 'sundayStart' : 'weekdayStart'] = start;
+  if (record.training) {
+    h.duration = Math.max(0,record.training.end - start);
+  }
+  const baseBed = nightEnd(base.bed, base.wake);
   const reasons = [];
   const gym = gymMode(mode);
   const finish = start + h.duration;
@@ -75,21 +78,23 @@ export function routine(s, d, record) {
     dinner = finish + 40;
     reasons.push('Dinner moved to 40 minutes after training.');
   }
-  const meal = (key, t) => (adaptive ? (record.meals[key]?.at ?? Math.max(t, h.wake)) : t);
+  const meal = (key, t) => (adaptive ? (record.meals[key]?.at ?? Math.max(overnight(t), h.wake)) : t);
   const breakfast = meal('breakfast', h.breakfast);
   const evening =
     changes.evening ??
-    (adaptive ? bed - (baseBed - nightEnd(s.prefs.times.evening, s.h.wake)) : s.prefs.times.evening);
+    (adaptive ? bed - (baseBed - nightEnd(base.evening, base.wake)) : base.evening);
   const dinnerAt = meal('dinner', dinner);
-  if (dinnerAt !== (gym ? s.h.dinnerGym : s.h.dinnerRest))
+  if (dinnerAt !== (gym ? base.dinnerGym : base.dinnerRest))
     reasons.push('Dinner water moved with the meal.');
   if (bed !== baseBed)
     reasons.push(
       'Taper starts at ' + time(bed - 120) + '. Evening doses follow bedtime unless set separately.',
     );
-  if (h.wake !== s.h.wake)
-    reasons.push('Morning suggestions start at wake-up. Earlier focus doses need review.');
-  const breakfastDose =
+  if (h.wake !== base.wake)
+    reasons.push(d.vacation ? 'Morning water follows the vacation wake time.' : 'Morning suggestions start at wake-up. Earlier focus doses need review.');
+  const breakfastDose = d.vacation
+    ? (s.options?.trip?.breakfastDose ?? breakfast)
+    :
     adaptive &&
     (changes.breakfast != null ||
       record.meals.breakfast ||
@@ -97,7 +102,7 @@ export function routine(s, d, record) {
       h.wake > s.prefs.times.breakfast)
       ? breakfast
       : s.prefs.times.breakfast;
-  if (breakfastDose !== s.prefs.times.breakfast && ['creatine','b','d3','k2'].some(id=>!d.checks?.[id] && !d.skip?.[id]))
+  if (breakfastDose !== base.breakfastDose && ['creatine','b','d3','k2'].some(id=>!d.checks?.[id] && !d.skip?.[id]))
     reasons.push('Morning doses moved to ' + time(breakfastDose) + ' with breakfast.');
   return {
     ...h,
@@ -118,11 +123,23 @@ export function routine(s, d, record) {
 }
 
 export function applyDay(s, d, record) {
-  d.vacation = s.options?.vacation === true;
+  const trip = s.options?.vacation === true;
+  if (typeof d.vacation==='boolean' && d.vacation!==trip) {
+    // Keep today-only edits independent when switching plans mid-day.
+    // Locks, skips, completed exercise and all logs still belong to this date.
+    const previous=d.inactiveRoutine;
+    const current={...d.activityToday,...d.routine};
+    delete d.activityToday;
+    if(Object.keys(current).length) d.inactiveRoutine=current;
+    else delete d.inactiveRoutine;
+    if(previous) d.routine=previous;
+    else delete d.routine;
+  }
+  d.vacation = trip;
   const r = routine(s, d, localRecord(record));
   d.bed = r.bed;
   d.wake = r.wake;
-  d.endOfDay = Math.max(r.bed, r.gym ? r.finish + 30 : 0);
+  d.endOfDay = Math.max(r.bed, r.gym ? Math.min(2879,r.finish + 30) : 0);
   d.times = { ...s.prefs.times, breakfast: r.breakfastDose, evening: r.evening };
   d.early = s.prefs.early;
   d.evening = s.prefs.evening;
@@ -216,6 +233,8 @@ export function doseSchedule(d) {
 
 // Practical distribution heuristics, not estimates of absorption, sweat or retained water.
 export function adaptWater(s, d, record, now, markers) {
+  const measured=record.training?.measurements;
+  const sweat=measured && sweatSummary(measured,record.training.end-record.training.start);
   record = localRecord(record);
   const r = routine(s, d, record);
   const p = buildHydration(planId(d), r, markers);
@@ -224,8 +243,8 @@ export function adaptWater(s, d, record, now, markers) {
   p.now = now;
   p.routine = r;
   p.reasons = r.reasons;
-  if (p.gym && !record.training && p.gym.end >= r.bed)
-    p.reasons.push('Training ends after bedtime. Check your schedule.');
+  if (p.gym && !record.training && (p.gym.start<r.wake || p.gym.end > r.bed))
+    p.reasons.push('Training overlaps sleep. Check your schedule.');
   p.mealRows = mealSchedule(p.meals,s,d,r,record);
   p.meals = p.mealRows.filter((m) => !m.skipped && (m.logged || m.at >= now));
   p.markers = markers.map((e) => ({
@@ -237,9 +256,14 @@ export function adaptWater(s, d, record, now, markers) {
   }));
   p.recorded = waterTotal(record.water);
   p.other = waterTotal(record.other);
-  p.target = waterTotal(p.water);
   const moves = d.waterMoves || {};
   const rows = p.water.map((x) => ({ ...x }));
+  // Gentle portion scaling around the original profile, never an intake formula.
+  const scale=r.adaptive?Math.max(.85,Math.min(1.1,Math.sqrt(r.weight/57.5))):1;
+  if(scale!==1) {
+    for(const w of rows) if(w.kind==='routine'||w.kind==='recovery') w.ml=Math.min(300,asMl(w.ml*scale));
+    p.reasons.push('Drink sizes adjusted for '+r.weight+' kg.');
+  }
   const evening = rows.find((x) => x.slot === 'evening');
   const eveningDoses = markers
     .flatMap((x) => x.doses)
@@ -259,16 +283,16 @@ export function adaptWater(s, d, record, now, markers) {
     const training = rows.filter((w) => w.kind === 'exercise');
     const light = r.intensity === 'light' && r.heat !== 'hot' && r.sweat !== 'heavy';
     const high = r.sweat === 'heavy' || r.heat === 'hot' || r.intensity === 'hard';
-    const pace = light ? 0.75 : 1;
+    // Conditions are self-reports. Avoid compounding hot, hard and heavy.
+    const pace = high ? 1.1 : light ? 0.75 : r.heat==='cool' ? .9 : 1;
     for (const w of training) {
-      w.ml = asMl(w.ml * Math.min(1.5, r.duration / 120) * pace);
+      const cap=Math.floor(400*(w.to-w.at)/300)*5;
+      w.ml = Math.min(cap,asMl(w.ml * Math.min(1.5, r.duration / 120) * pace * scale));
       if (completed) w.cancelled = true;
     }
-    if (high && r.intensity === 'light')
-      p.reasons.push(
-        'Heat or high effort overrides the light-session reduction.',
-      );
-    if (light) p.reasons.push('Light session · 25% less training water.');
+    if (high && !completed) p.reasons.push('Heat, effort or heavy sweating · check thirst and avoid forced drinking.');
+    if (light && !completed) p.reasons.push('Light session · smaller training portions.');
+    if (pace===.9 && !completed) p.reasons.push('Cool weather · smaller training portions.');
     if (r.activity === 'weekday') {
       const pre = rows.find((x) => x.slot === 'kiwi');
       if (Math.abs(pre.at - (start - 45)) > 90) {
@@ -283,12 +307,19 @@ export function adaptWater(s, d, record, now, markers) {
       } else Object.assign(pre, { at: Math.max(r.wake, start - 45), name: 'Before training' });
       const post = rows.find((x) => x.slot === '1110');
       Object.assign(post, { name: 'After training', kind: 'recovery' });
+    } else {
+      const pre=rows.find(x=>x.slot==='pretraining');
+      if(pre) Object.assign(pre,{at:Math.max(r.wake,start-45),name:'Before training'});
     }
     const post = rows.find((w) => w.kind === 'recovery');
     if (post) post.at = r.activity === 'weekday' && end === 1020 ? 1110 : end + 15;
-    p.target = waterTotal(rows);
   }
+  p.target=waterTotal(rows);
   if (p.gym && record.training) Object.assign(p.gym, record.training, { logged: true });
+  if (record.training) {
+    // Completion and an unavailable time window also apply when automation is off.
+    for(const w of rows) if(w.kind==='exercise') w.cancelled=true;
+  }
   // A time lock survives even when its template disappears.
   for (const [slot, move] of Object.entries(moves)) {
     if (move.locked && /^[a-z0-9-]+$/.test(slot) && !rows.some((w) => w.slot === slot)) {
@@ -327,48 +358,76 @@ export function adaptWater(s, d, record, now, markers) {
     const best = rows
       .filter((w) => !w.skipped && !w.cancelled && w.index < 0 && distance(w) <= 30)
       .sort((a, b) => distance(a) - distance(b) || b.at - a.at)[0];
-    if (best) best.index = i;
+    if (best) {
+      best.index = i;
+      seen.add(i);
+    }
   });
   const recent = [...record.water, ...record.other];
-  const missed = rows.filter((w) => w.at < now && w.index < 0 && !w.skipped && w.kind === 'routine');
+  const inSession=v=>v.at>=p.gym.start&&v.at<=p.gym.end;
+  const measuredExtra=sweat ? Math.max(0,measured.fluidMl-
+    waterTotal(recent.filter(inSession))-
+    p.meals.filter(m=>m.logged&&inSession(m)).reduce((sum,m)=>sum+m.milk,0)) : 0;
+  // Only use unlogged session fluids to reduce suggestions, never as a second log.
+  if(measuredExtra>0) recent.push({at:p.gym.end,ml:measuredExtra});
   const active = (w) => w.index < 0 && !w.skipped && !w.cancelled && (w.to ? w.to > now : w.at >= now);
-  const foodSurplus = Math.max(0, foodTotal(p.meals) - 880);
-  let budget = Math.max(0, p.target - p.recorded - p.other - foodSurplus);
+  // Each known meal gets its own baseline. Missing breakfast cannot hide a logged soup.
+  const typical={breakfast:285,kiwi:65,dinner:530};
+  const foodSurplus = p.meals.filter(m=>m.logged).reduce((sum,m)=>
+    sum+Math.max(0,m.milk+m.solid-(typical[m.id]??0)),0);
+  let budget = Math.max(0, p.target - p.recorded - p.other - measuredExtra - foodSurplus);
+  if(foodSurplus) p.reasons.push('Logged meal water beyond the usual portions counts toward the plan.');
   // Split an unusually long gap using the two planned anchors, never the moving clock.
   if (r.adaptive) {
     const anchors = rows
-      .filter((w) => !w.cancelled && !w.skipped && w.at >= r.wake && w.at < p.reduced)
+      .filter((w) => !w.cancelled && !w.skipped && !w.slot.startsWith('break-') && w.at >= r.wake && w.at < p.reduced)
       .sort(byTime);
     for (let i = 1; i < anchors.length; i++) {
       const left = anchors[i - 1],
         right = anchors[i];
-      if (right.at - (left.to ?? left.at) < 225 || right.manual || right.kind !== 'routine') continue;
+      const gap=r.heat==='hot'?(d.vacation?90:115):225;
+      if (right.at - (left.to ?? left.at) < gap || right.manual || right.kind !== 'routine' || right.index>=0) continue;
       const at = Math.round(((left.to ?? left.at) + right.at) / 10) * 5;
       const slot = 'break-' + right.slot;
-      if (rows.some((w) => w.slot === slot) || record.water.some((w) => w.slot === slot)) continue;
       const moved = Math.min(125, asMl(right.ml / 2));
+      right.ml -= moved;
+      const lockedBreak=rows.find(w=>w.slot===slot);
+      if (lockedBreak) {
+        lockedBreak.name='Daytime break';
+        delete lockedBreak.warning;
+        continue;
+      }
+      if (record.water.some((w) => w.slot === slot)) continue;
       const edit = moves[slot];
+      const index=edit?.skipped?-1:record.water.findIndex((v,j)=>
+        !seen.has(j)&&!v.slot&&Math.abs(v.at-(edit?.at??at))<=30);
+      if(index>=0)seen.add(index);
       rows.push({
         slot,
         at: edit?.at ?? at,
         ml: edit?.ml ?? moved,
         kind: 'routine',
         name: 'Daytime break',
-        index: -1,
+        index,
         manual: !!edit,
         locked: !!edit?.locked,
         skipped: !!edit?.skipped,
       });
-      right.ml -= moved;
-      p.reasons.push('Long gap · drink split across the day.');
+      const note=r.heat==='hot'?'Hot weather · long gaps split into smaller portions.':'Long gap · drink split across the day.';
+      if(!p.reasons.includes(note)) p.reasons.push(note);
     }
   }
   const future = rows.filter(active);
-  const scheduled = waterTotal(future);
-  const extra = r.adaptive
-    ? Math.min(50, asMl(Math.min(waterTotal(missed), budget - scheduled) / Math.max(1, future.length)))
-    : 0;
-  let redistributed = false, mealAdjusted = false, drinkAdjusted = false;
+  // Reduce across the remaining day rather than spending all remaining water
+  // on the first few breaks. A missed break never increases the next portion.
+  const loggedMeals=p.meals.filter(m=>m.logged);
+  const lastCredit=Math.min(now,Math.max(0,...recent.map(v=>v.at),...loggedMeals.map(m=>m.at)));
+  const candidates=rows.filter(w=>w.index<0&&!w.cancelled&&!w.skipped&&(w.to??w.at)>=lastCredit);
+  const reserve=waterTotal(candidates.filter(w=>w.manual&&!w.warning&&w.ml<=350));
+  const autoTotal=waterTotal(candidates.filter(w=>!w.manual));
+  const share=(p.recorded+p.other+foodSurplus+measuredExtra)>0?
+    Math.max(0, Math.min(1, (budget-reserve)/Math.max(1,autoTotal))) : 1;
+  let mealAdjusted = false, drinkAdjusted = false;
   if (Object.values(d.mealSkip || {}).some(Boolean))
     p.reasons.push('Skipped meals excluded.');
   const priority = (w) =>
@@ -392,28 +451,33 @@ export function adaptWater(s, d, record, now, markers) {
       (a) => Math.abs(w.at - a.at) < 35 || (a.to && w.at >= a.at && w.at < a.to),
     );
     const meal = p.meals.find((m) => Math.abs(w.at - m.at) <= 30 && m.milk + m.solid >= 250);
-    const outside = w.at < r.wake || (w.at >= r.bed && w.name !== 'Before training');
-    if (w.manual) {
+    const outside = w.at < r.wake || w.at >= r.bed || w.to>r.bed;
+    const recoveryHold=sweat && (sweat.massMl<=0 || sweat.rate==null) &&
+      (w.kind==='recovery'||(w.at>=p.gym.end&&w.at<p.gym.end+75));
+    // This is a prompt limit, not a safe drinking rate. A manual plan is retained for review.
+    const nearby=waterTotal(accepted.filter(a=>!a.warning&&Math.abs(Math.max(now,a.at)-referenceTime)<60));
+    const headroom=Math.max(0,500-nearby-amount);
+    if (w.manual || !r.adaptive) {
       if (
         outside ||
         close ||
+        recoveryHold ||
+        w.ml>headroom ||
         amount >= 350 ||
         w.ml > budget ||
-        w.ml > 350 ||
+        w.ml > (w.kind==='exercise'?Math.floor(400*(w.to-referenceTime)/60):350) ||
         (taper && !exercise && w.ml > 50)
       )
         w.warning = 'Review timing or volume. Automatic reminder paused.';
     } else if (r.adaptive) {
-      if ((outside && !exercise) || close || w.cancelled) w.ml = 0;
+      if ((outside && !exercise && w.name!=='Before training') || close || w.cancelled || recoveryHold) w.ml = 0;
       else {
-        const routine = w.kind === 'routine';
-        if (routine && !taper && !meal && w.at < p.reduced - 120 && !amount && w.ml < 300 && extra > 0) {
-          w.ml = Math.min(300, w.ml + extra);
-          redistributed = true;
-        }
+        if(outside) w.warning='Outside waking hours. Automatic reminder paused.';
+        if(share<1) w.ml=Math.floor(w.ml*share/5)*5;
         if (taper && !exercise)
           w.ml = w.kind === 'as-needed' || w.name === 'Before training' ? Math.min(w.ml, 50) : 0;
-        if (meal && !exercise) {
+        if(taper && w.kind==='recovery') w.ml=Math.min(w.ml,75);
+        if (meal) {
           const cap = meal.milk + meal.solid > 550 ? 75 : 150;
           if (w.ml > cap) mealAdjusted = true;
           w.ml = Math.min(w.ml, cap);
@@ -424,29 +488,34 @@ export function adaptWater(s, d, record, now, markers) {
           w.ml = adjusted;
         }
         if (w.to && w.at < now) w.ml = asMl((w.ml * (w.to - now)) / (w.to - w.at));
-        w.ml = Math.min(w.ml, Math.floor(budget / 5) * 5);
+        w.ml = Math.min(w.ml, Math.floor(Math.min(headroom,budget) / 5) * 5);
         if (w.ml < 25) w.ml = 0;
       }
     }
     if (w.ml > 0) {
-      budget = Math.max(0, budget - w.ml);
+      if(!w.warning) budget = Math.max(0, budget - w.ml);
       accepted.push(w);
     }
   }
   if (mealAdjusted) p.reasons.push('Meal moisture reduced nearby drink sizes.');
   if (drinkAdjusted) p.reasons.push('Reduced planned water within 75 minutes of a logged drink.');
-  if (redistributed)
-    p.reasons.push('Earlier gaps spread over daytime breaks, up to ' + extra + ' ml extra each.');
+  if(share>0&&share<1) p.reasons.push('Remaining drinks reduced across the day.');
   if (!r.adaptive)
     p.reasons = [];
-  if (r.adaptive && p.recorded + p.other >= p.target)
-    p.reasons.push('Daily water estimate reached.');
+  if(sweat) {
+    p.sweat=sweat;
+    p.reasons.push(sweat.summary);
+    if(sweat.massMl<=0||sweat.rate==null) p.reasons.push('Automatic recovery drink paused after the session.');
+    if(measuredExtra>0) p.reasons.push('Session drinks reduce suggestions. Log them separately for your intake totals.');
+  }
+  if (r.adaptive && p.recorded + p.other + foodSurplus + measuredExtra >= p.target)
+    p.reasons.push('Planned volume covered. Drink to thirst.');
   p.periods = rows.filter((w) => !w.cancelled && (w.ml > 0 || w.skipped) && w.index < 0).sort(byTime);
   p.remaining = p.periods.filter(active);
   p.next = p.remaining.find((w) => !w.warning);
   p.water = [
     ...record.water.map((w) => ({ ...w, logged: true, name: 'Logged water' })),
-    ...p.remaining.map((w) => ({ ...w, at: w.to ? Math.max(now, w.at) : w.at })),
+    ...p.remaining.filter(w=>!w.warning).map((w) => ({ ...w, at: w.to ? Math.max(now, w.at) : w.at })),
   ].sort(byTime);
   p.sleepAt = p.bedtime;
   const plotted = [...p.water, ...p.meals, ...p.markers];

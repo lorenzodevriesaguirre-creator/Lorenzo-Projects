@@ -1,5 +1,6 @@
+import { clockLabel as when } from './analytics.js?v=18';
 import { time, quantity } from './data.js?v=7e';
-import { displayMl, foodTotal, intakeSnapshot, periodTime, waterTotal } from './hydration-plan.js?v=16';
+import { displayMl, foodTotal, intakeSnapshot, periodTime, waterTotal } from './hydration-plan.js?v=18';
 
 const labels = {
   water: 'Plain water',
@@ -119,6 +120,9 @@ function distribution(plan, width) {
 }
 function cumulative(plan, day, width, focus) {
   const last = intakeSnapshot(plan, day, plan.bedtime);
+  const now = plan.now ?? plan.bedtime;
+  const hasWater = day.water.some(w=>w.at<=now);
+  const hasLog = hasWater || Object.values(day.meals).some(m=>m.at<=now);
   const frame = svgFrame(plan, width, gridMax(Math.max(...Object.values(last)), 500));
   const { x, y } = frame;
   const minutes = [
@@ -145,16 +149,16 @@ function cumulative(plan, day, width, focus) {
     recorded: 'recorded',
   };
   if(!lines.includes(focus))focus='';
-  const plotted = lines.filter(k=>!focus||focus===k)
+  const plotted = lines.filter(k=>(!focus||focus===k)&&(k==='recorded'?hasWater:k==='loggedCombined'?hasLog:true))
     .map((key) => {
       let path = `M ${x(sample[0])} ${y(intakeSnapshot(plan, day, sample[0] - 0.001)[key])}`;
       for (const t of sample) {
-        if ((key === 'loggedCombined' || key === 'recorded') && t > plan.now) break;
+        if ((key === 'loggedCombined' || key === 'recorded') && t > now) break;
         const before = intakeSnapshot(plan, day, t - 0.001)[key],
           after = intakeSnapshot(plan, day, t)[key];
         path += ` L ${x(t)} ${y(before)} L ${x(t)} ${y(after)}`;
       }
-      const end=Math.min(plan.now,plan.bedtime);
+      const end=Math.min(now,plan.bedtime);
       const measured=key==='recorded'?day.water.length:key==='loggedCombined'&&(day.water.length||Object.keys(day.meals).length);
       const dot=measured&&end>=plan.wake?`<circle cx="${x(end)}" cy="${y(intakeSnapshot(plan,day,end)[key])}" r="3.4" fill="${v(colors[key])}" stroke="var(--surface)"/>`:'';
       return `<path d="${path}"  fill="none" stroke="${v(colors[key])}" stroke-width="2" ${key === 'planned' || key === 'estimated' ? 'stroke-dasharray="5 3"' : ''}/>${dot}`;
@@ -162,8 +166,9 @@ function cumulative(plan, day, width, focus) {
     .join('');
   return (
     `<p class="chart-unit">${focus?'Showing '+labels[names[focus]].toLowerCase()+' · ml':'Millilitres'}</p>` +
-    frame.wrap(plotted, 'Cumulative estimated and logged water') +
-    `<div class="h-legend">${lines.map(key=>`<button class="water-key" data-water-line="${key}" aria-label="${focus===key?'Show all water lines':'Isolate '+labels[names[key]]}" aria-pressed="${focus===key}">${dot(colors[key],labels[names[key]])}</button>`).join('')}${plan.gym?dot('exercise','Training window'):''}${dot('sleep')}</div>`
+    frame.wrap(plotted, 'Cumulative estimated and logged water').replace('<svg ', '<svg tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight Home End PageUp PageDown" ') +
+    (!hasWater?`<p class="caption">${hasLog?'Meal moisture logged · no plain water logged':'No water or meal logs yet'}</p>`:'') +
+    `<div class="h-legend">${lines.map(key=>`<button class="water-key" data-water-line="${key}" aria-label="${focus===key?'Show all water lines':'Isolate '+labels[names[key]]}" aria-pressed="${focus===key}">${dot(colors[key],labels[names[key]])}</button>`).join('')}${plan.gym?dot('exercise',(plan.gym.logged?'Logged':'Planned')+' training · '+when(plan.gym.start)+'–'+when(plan.gym.end)):''}${dot('sleep','Taper · '+when(plan.reduced)+'–'+when(plan.sleepAt??plan.bedtime))}</div>`
   );
 }
 function breakdown(plan, day) {
@@ -187,35 +192,53 @@ function breakdown(plan, day) {
     for(const i of order.slice(0,missing))whole[i]++;
     return whole.map(n=>n+'%');
   };
-  const percentages=new Map(grouped.map(([,rows])=>[rows,share(rows)]));
   const max = Math.max(...grouped.map(([, rows]) => total(rows)), 1);
-  return (
-    grouped
-      .map(
-        ([
-          label,
-          rows,
-        ]) => `<section class="h-source"><div class="section-title"><h3>${label}</h3><strong>${displayMl(total(rows))}${(label==='Logged'?Object.values(day.meals):plan.meals).some(m=>m.unknown)?' · partial':''}</strong></div>
-    <div class="h-stack" aria-hidden="true">${rows.map(([key, value]) => `<i style="width:${(100 * value) / max}%;background:${v(key)}"></i>`).join('')}</div>
-    <div class="h-legend">${rows.map(([key, value],i) => dot(key, `<span>${labels[key]}</span><b>${displayMl(value).replace(' ',' ')}</b><small>${percentages.get(rows)[i]}</small>`)).join('')}</div></section>`,
-      )
-      .join('') + (day.other?.length ? '<p class="caption">Other drinks excluded.</p>' : '')
-  );
+  const other=waterTotal(day.other||[]);
+  return grouped.map(([label,rows]) => {
+    const meals=label==='Logged'?Object.values(day.meals):plan.meals;
+    const missing=meals.filter(m=>m.unknown).length;
+    const hasData=meals.length || (label==='Logged'?day.water.length:plan.water.length);
+    const percentages=share(rows);
+    const amount=total(rows);
+    return `<section class="h-source"><div class="section-title"><h3>${label}</h3><strong>${!hasData?'—':missing&&!amount?'Unknown':(missing?'≥ ':'')+displayMl(amount)}</strong></div>
+      <div class="h-stack" aria-hidden="true">${rows.map(([key,value])=>`<i style="width:${100*value/max}%;background:${v(key)}"></i>`).join('')}</div>
+      <div class="h-legend">${rows.map(([key,value],i)=>{
+        const partial = key==='solid' && missing;
+        const unknown = !hasData || (partial && !value) || (label==='Logged' && key==='water' && !day.water.length) || (key!=='water' && !meals.length);
+        const volume = unknown?'—':(partial?'≥ ':'')+displayMl(value).replace(' ',' ');
+        return dot(key,`<span>${labels[key]}</span><b>${volume}</b><small>${unknown?'—':percentages[i]}</small>`);
+      }).join('')}</div>
+      ${missing?`<p class="caption">Partial moisture · ${missing} of ${meals.length} meals incomplete. Shares use known amounts.</p>`:''}
+    </section>`;
+  }).join('') + (other ? `<p class="caption">Other beverages · ${displayMl(other)} by volume. The schedule considers them separately. Their water content is unknown.</p>` : '');
 }
 export function drawHydration(mode, plan, day, width, focus='') {
   if (mode === 'breakdown') return breakdown(plan, day);
   if (mode === 'cumulative') return cumulative(plan, day, width, focus);
   return distribution(plan, width);
 }
-export function chartReadout(mode, plan, day, minute) {
+export function chartReadout(mode, plan, day, minute, focus="") {
   if (mode === 'cumulative') {
-    const totals = intakeSnapshot(plan, day, minute);
-    const last=day.water.filter(x=>x.at<=minute).sort((a,b)=>b.at-a.at)[0];
-    const meals=Object.values(day.meals).filter(x=>x.at<=minute);
+    const cutoff=Math.min(minute,plan.now??minute);
+    const logged=intakeSnapshot(plan,day,cutoff),projected=intakeSnapshot(plan,day,minute);
+    const water=day.water.filter(w=>w.at<=cutoff);
+    const drinks=(day.other||[]).filter(w=>w.at<=cutoff);
+    const meals=Object.values(day.meals).filter(m=>m.at<=cutoff);
+    const latest=items=>Math.max(...items.map(x=>x.at));
+    const mostRecent=latest(water);
+    const last=water.filter(x=>x.at===mostRecent);
     const milk=meals.reduce((a,b)=>a+b.milk,0);
-    return `<span>Plain water</span><b>${displayMl(totals.recorded)}</b><b>${displayMl(totals.planned)}</b><span>With meals</span><b>${displayMl(totals.loggedCombined)}</b><b>${displayMl(totals.estimated)}</b>
-      ${meals.length?`<small>Milk ${displayMl(milk)} · Food ${displayMl(foodTotal(meals)-milk)}${meals.some(x=>x.unknown)?' · partial':''}</small>`:''}
-      ${last?`<small>Last water · ${time(last.at)} · ${displayMl(last.ml)}</small>`:''}`;
+    const partial=meals.some(x=>x.unknown);
+    const estimatePartial=plan.meals.some(m=>m.at<=minute&&m.unknown);
+    const cell=(key,value,missing,unknown)=>`<b${key===focus?' style="color:var(--accent);text-decoration:underline"':''}>${missing?'—':unknown&&!value?'?':(unknown?'≥ ':'')+displayMl(value)}</b>`;
+    const active=plan.water.find(x=>x.kind==='exercise'&&x.at<=minute&&x.to>minute&&!x.logged);
+    return `<span>Plain water</span>${cell('recorded',logged.recorded,!water.length)}${cell('planned',projected.planned)}
+      <span>With meals</span>${cell('loggedCombined',logged.loggedCombined,!meals.length&&!water.length,partial)}${cell('estimated',projected.estimated,false,estimatePartial)}
+      ${minute>cutoff?`<small>Logs through ${when(cutoff)} · later values are projections.</small>`:''}
+      ${meals.length?`<small>Milk ${displayMl(milk)} · Food ${partial&&foodTotal(meals)===milk?'unknown':(partial?'≥ ':'')+displayMl(foodTotal(meals)-milk)}${partial?' · partial':''} · Last meal ${when(latest(meals))}</small>`:''}
+      ${last.length?`<small>Last water · ${when(last[0].at)} · ${displayMl(waterTotal(last))}</small>`:''}
+      ${drinks.length?`<small>Other drinks · ${displayMl(waterTotal(drinks))} by volume</small>`:''}
+      ${active?`<small>Training · ${displayMl(active.ml*(minute-active.at)/(active.to-active.at))} of ${displayMl(active.ml)} projected across the interval.</small>`:''}`;
   }
   const items = [
     ...plan.water.map((item) => ({

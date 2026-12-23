@@ -1,0 +1,71 @@
+/* Shared surface and type scale for the meal editor, dashboard and reading views. */
+:root[data-theme=dark]{--muted:#b2c3cd;--line:#32424b}
+:root[data-theme=light]{--muted:#435b68}
+#app h1[tabindex="-1"]:focus{outline:none}
+#app :is(input,textarea)::placeholder{color:var(--muted);opacity:1}
+#app :is(.caption,small,.meal-evidence,.review-meta){overflow-wrap:anywhere}
+#app :is(.brand-row,.subhead,.diary-heading,.sub-nav){margin-block-end:13px}
+#mast .brand-row{margin-block-end:0}
+#mast .hero-copy .scenario{max-width:none;min-width:0}
+#mast .hero-copy .edit-day{flex-shrink:0}
+#mast .hero-copy .scenario,#mast .edit-day{font-size:clamp(.82rem,3.58vw,.94rem)}
+#home .progress,#nutrition #nt-total,#nutrition .day-nav+.diary-energy{background-image:linear-gradient(112deg,color-mix(in srgb,var(--accent) 6%,transparent),transparent 52%,color-mix(in srgb,var(--aqua) 5%,transparent))}
+#home .progress button{min-height:65px}
+#home .quick button{font-variant-numeric:tabular-nums}
+#app :is(.segment,.ntabs){padding:4px;border-radius:16px}
+#app :is(.segment,.ntabs)>button{border-radius:12px;min-height:44px}
+#nutrition .sub-nav button{margin-left:0}
+#nutrition .sub-nav h1{font-size:clamp(1.3rem,5.9vw,1.6rem);letter-spacing:-.045em;line-height:1.18;margin:0}
+#nutrition .nbox.composer{border-color:var(--line);border-radius:18px}
+#nutrition .nbox.composer:focus-within{border-color:var(--accent)}
+#nutrition .composer #nt-desc{min-height:4.65em;height:4.65em;resize:vertical}
+#nutrition .composer .photo-count{margin:5px 0 11px}
+#nutrition #nt-pair{display:grid;grid-template-columns:1fr minmax(104px,38%);gap:9px;align-items:center;margin:12px 2px 0}
+#nutrition #nt-pair label{font-weight:610;line-height:1.4}
+#nutrition #nt-pair small{color:var(--muted);font-size:.81rem;font-weight:465}
+#nutrition #nt-pair input{margin:0;text-align:center;min-width:0;font-variant-numeric:tabular-nums}
+#nutrition .working .nprogress{display:none}
+#nutrition .working{min-height:230px;display:grid;justify-items:center;align-content:center}
+#nutrition .working button{min-width:140px}
+#nutrition .meal-evidence{display:flex;gap:5px 12px;align-items:center;flex-wrap:wrap;padding:0;margin:2px 0;min-height:36px}
+#nutrition .meal-evidence a{min-height:40px;display:inline-flex;align-items:center;font-size:.87rem}
+#nutrition .meal-evidence small{color:var(--muted);font-weight:520;font-size:.86rem}
+#nutrition .review-heading{margin:9px 0 6px}
+#nutrition #nt-measure{margin:5px 0 10px}
+#nutrition .food-profile .profile-bits b{font-variant-numeric:tabular-nums}
+#nutrition .nut-empty{font-size:.88rem;padding:11px 15px;text-wrap:pretty}
+#nutrition .portions .portion-line{padding-block:6px}
+#nutrition .portions .portion-name{min-height:52px}
+#nutrition .nut-section h3 button{min-height:50px}
+#nutrition .nut-section summary{font-variant-numeric:tabular-nums}
+#sheet[open]>.section-title:first-child{position:sticky;top:0;z-index:2;background:var(--surface)}
+#sheet[open]{scroll-padding:70px 0}
+#app :is(.weekly,.profile-value,.water-stats){font-variant-numeric:tabular-nums}
+#app :is(.day-bar,.nut-key,.ntabs,.segment){isolation:isolate}
+@media(min-width:760px){
+ #nutrition[data-view=identify] .shortcuts:not(:has(select)){display:grid;grid-template-columns:1fr 1fr;column-gap:18px}
+ #nutrition[data-view=identify] .shortcuts button:nth-child(2){border-top:0}
+ #nutrition[data-view=identify] .composer #nt-desc{min-height:110px}
+ #nutrition[data-view=scan]{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;align-items:start}
+ #nutrition[data-view=scan] .sub-nav{grid-column:1/-1;margin:0}
+ #nutrition[data-view=scan] .nbox{margin:0}
+}
+@media(max-width:350px){
+ #nutrition .composer #nt-desc{min-height:5.9em}
+ #nutrition .composer .photo-count{font-size:.8rem}
+ #nutrition #nt-pair small{font-size:.79rem}
+ #nutrition .food-profile .profile-bits{gap:6px}
+}
+@media(max-width:360px){
+ #home .progress button{min-width:0;padding-inline:0}
+ #home .progress button>span+span{min-width:0;overflow-wrap:anywhere}
+ #home .quick button{min-width:0;padding-inline:2px;overflow-wrap:anywhere}
+}
+#kinetics .study-context{display:block;font-size:.86rem;line-height:1.45;margin-top:6px;color:var(--muted)}
+#kinetics .capsule{gap:5px 14px}
+#kinetics .capsule dt:not([style]),#kinetics .capsule dd{margin-top:10px;border-top:1px solid var(--line);padding-top:12px;font-weight:630}
+#kinetics .capsule dd{color:var(--accent);font-variant-numeric:tabular-nums}
+#kinetics .capsule small{font-size:.88rem;line-height:1.45}
+#kinetics .capsule a{display:inline-block;padding-inline:5px}
+#nutrition #nt-total .food-profile{background:transparent}
+#nutrition .portions .portion-name small{line-height:1.45}

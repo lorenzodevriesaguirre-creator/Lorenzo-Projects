@@ -1,15 +1,16 @@
-import {mixed} from './mixed.js?v=17';
-import {identity} from './identities.js?v=17';
-import {published} from './evidence.js?v=13';
-import {badPanel} from './label.js?v=13';
+import {mixed} from './mixed.js?v=18';
+import {withFoodGaps} from './food-gaps.js?v=18';
+import {identity} from './identities.js?v=18';
+import {published} from './evidence.js?v=18';
+import {badPanel} from './label.js?v=18';
 // Search local food tables, and fill gaps only. All values are per 100 g edible weight.
 import {pantry} from './pantry.js?v=7e';
-import {food} from './meals.js?v=17';
+import {food} from './meals.js?v=18';
 import {japaneseFoods} from './japan.js';
-import {nutrients,vitamins,minerals} from './references.js?v=17';
+import {nutrients,vitamins,minerals} from './references.js?v=18';
 const micro = [...vitamins,...minerals];
 export const countMicro = item => micro.filter(k=>Number.isFinite(item.values?.[k])).length;
-export const sparse = item => !item.code && !item.published && !item.match && !item.noAutoMatch && countMicro(item)<12;
+export const sparse = item => !item.basisUnit && !item.code && !item.published && !item.match && !item.noAutoMatch && countMicro(item)<12;
 const norm = text => text.normalize('NFKC').toLowerCase()
   .replace(/\b(crisps|potato crisps)\b/g,'potato chips').replace(/\bchoc\b/g,'chocolate')
   .replace(/\byoghurt\b/g,'yogurt').replace(/\b(sweets|candies)\b/g,'candy')
@@ -96,9 +97,9 @@ async function build() {
     rows.push({id,name,terms,sig:signature(terms),get(){
       if (!Array.isArray(r)) return {name,code:id,values:{...r.values},grams:100,source:'MEXT Japan 2023 · '+id.slice(2)+' · '+name,url:'https://www.mext.go.jp/a_menu/syokuhinseibun/mext_00001.html'};
       if (id.length===5) return food(id,100,null,r);
-      return {name,code:'fdc'+id,grams:100,source:'USDA FNDDS · '+id+' · '+name,
+      return withFoodGaps({name,code:'fdc'+id,grams:100,source:'USDA FNDDS · '+id+' · '+name,
         url:'https://fdc.nal.usda.gov/food-details/'+id+'/nutrients',
-        values:Object.fromEntries(columns.flatMap((k,i)=>r[i+1]==null?[]:[[k,r[i+1]]]))};
+        values:Object.fromEntries(columns.flatMap((k,i)=>r[i+1]==null?[]:[[k,r[i+1]]]))});
     }});
   }
   const postings=new Map(),index=new Map(),ids=new Map(),vocabulary=new Set();
@@ -182,8 +183,19 @@ export function compatible(a,b,minimum=2) {
 }
 export function fill(item,record) {
   const values={...item.values}, keys=[];
+  // Qualifiers record information even when the numeric field is empty.
+  // A non-detect, upper bound or explicit edit must survive a later match.
+  const protectedKeys=new Set();
+  for(const obj of [item,record]){
+    const flags=['traces','upperBounds','unquantified','conflicts',...(obj===item?['typed','printed','scanned','manual','confirmedKeys','published']:[])];
+    for(const flag of flags){
+      const group=obj[flag];
+      if(Array.isArray(group))for(const k of group)protectedKeys.add(k);
+      else if(group&&typeof group==='object')for(const k of Object.keys(group))protectedKeys.add(k);
+    }
+  }
   for(const [k,v] of Object.entries(record.values)){
-    if(values[k]!=null||!Number.isFinite(v)||v<0)continue;
+    if(protectedKeys.has(k)||values[k]!=null||!Number.isFinite(v)||v<0)continue;
     if(!Object.hasOwn(nutrients,k)&&!['retinol','folic','water','kcal'].includes(k))continue;
     if(['sugar','added','fiber'].includes(k)&&v>values.carbs+.1)continue;
     if(['sat','mono','poly','trans'].includes(k)&&v>values.fat+.1)continue;
@@ -294,7 +306,7 @@ function gelatinCandy(db,item,context){
 }
 // Do not replace measured values, rejected estimates or an existing match.
 export async function enrich(item,suggestion='',context='') {
-  if(item.match || item.noAutoMatch || !item.values || !item.name)return item;
+  if(item.basisUnit || item.match || item.noAutoMatch || !item.values || !item.name)return item;
   if(suggestion && !keepsQualifiers(item.name,suggestion))return item;
   // A contradictory qualifier must win over an exact alias or a secondary suggestion.
   const evidence=(item.name+' '+context).normalize('NFKC').toLowerCase();
@@ -310,6 +322,44 @@ export async function enrich(item,suggestion='',context='') {
   if(/\b(?:fortified|vitamin enriched|supplement powder)\b/.test(evidence)&&!item.published)return item;
   const query=suggestion||item.name;
   if(!suggestion){
+    const [world,norway]=await Promise.all([
+      import('./world.js?v=18').catch(()=>null),import('./norway.js?v=18').catch(()=>null)
+    ]);
+    const regional=world?.worldMatch(item.name)??norway?.norwayMatch(item.name);
+    // Do not borrow generic meat or dairy nutrients for a qualified alternative.
+    const qualifiers=(context+' '+(item.ingredients||'')).normalize('NFKC');
+    const conflicting=/\b(?:without|no|exclude|vegan|imitation|plant[- ]based|gluten[- ]free|dairy[- ]free|meatless|substitute|fortified)\b|なし|抜き|不使用|植物性|栄養強化|ヴィーガン/iu.test(qualifiers);
+    if(regional&&conflicting)return item;
+    // A named table record matching all four supplied values is stronger
+    // evidence than a similar regional row or a reconstructed recipe.
+    const fields=['kcal','protein','carbs','fat'];
+    if(!conflicting && fields.every(k=>Number.isFinite(item.values[k]))){
+      const direct=identity(item,context,db);
+      const options=[direct,regional,...candidates(db,query).map(r=>r.get())].filter(x=>x&&countMicro(x)>=8);
+      // Accept rounding only to the precision actually present.
+      const aligns=(k,v)=>Math.abs(v-item.values[k])<.001 ||
+        (k==='kcal' ? Math.round(v)===item.values[k] : Math.round(v*10)/10===item.values[k]);
+      const exact=new Map(options.filter(x=>fields.every(k=>aligns(k,x.values[k]))).map(x=>[x.code,x]));
+      const [record,runnerUp]=[...exact.values()].sort((a,b)=>countMicro(b)-countMicro(a));
+      // For the same preparation and identical supplied macros, prefer the
+      // curated identity when it has strictly better measured coverage.
+      if(record && (!runnerUp || (direct?.code===record.code && countMicro(record)>countMicro(runnerUp)))){
+        const out=fill(item,record);
+        if(out.match){
+          out.match.method=record===regional?'Regional estimate':'Automatic match';
+          if(record===regional&&out.match.keys.includes('b3'))out.match.niacinEquivalent=true;
+          return out;
+        }
+      }
+    }
+    if(regional && countMicro(regional)>=8 && compatible(item.values,regional.values)){
+      const result=fill(item,regional);
+      if(result.match){
+        result.match.method='Regional estimate';
+        if(result.match.keys.includes('b3'))result.match.niacinEquivalent=true;
+        return result;
+      }
+    }
     const parts=mixed(item,context,db);
     if(parts){
       const combined=fill(item,parts);
@@ -352,7 +402,8 @@ export async function matchIngredients(items,contexts=[]) {
   return Promise.all(items.map((item,i)=>enrich(item,'',contexts[i]?.text||'').catch(()=>item)));
 }
 export async function matchBreakdown(item,parts){
-  if(item.noAutoMatch||item.match||!parts.length)return item;
+  if(item.noAutoMatch||item.match||item.basisUnit&&item.basisUnit!=='g'||!parts.length||
+     parts.some(x=>x.basisUnit&&x.basisUnit!=='g'||!Number.isFinite(x.grams)||x.grams<=0))return item;
   if(parts.length===1&&!parts[0].code){
     // The provider can propose a generic equivalent outside its short code list.
     // Verify its composition against the original portion in the local tables.
@@ -371,8 +422,23 @@ export async function matchBreakdown(item,parts){
   return composite(item,ingredients);
 }
 // For mixed foods accept only recognised ingredients and a mass/energy-consistent recipe.
+function forbiddenPart(name,part){
+  const vegan=/\b(?:vegan|plant[ -]?based)\b|植物性|ヴィーガン/i.test(name);
+  const dairy=vegan||/\b(?:dairy[ -]?free|non[ -]?dairy|no dairy|without dairy)\b|乳製品不使用/i.test(name);
+  const eggs=vegan||/\b(?:egg[ -]?free|eggless|no eggs?|without eggs?)\b|卵不使用/i.test(name);
+  const meat=vegan||/\b(?:vegetarian|meatless|meat[ -]?free)\b/i.test(name);
+  if(!(dairy||eggs||meat))return false;
+  // Keep plant ingredients such as peanut butter distinct from dairy.
+  // Compare a verified SR name, where present, as well as the candidate.
+  const food=(part.name+' '+(pantry[part.code]?.[0]||'')).toLowerCase()
+    .replace(/\b(?:peanut|almond|cashew|cocoa|sunflower|apple|seed|nut) butter\b|\b(?:soy|almond|oat|rice|coconut|cashew) (?:milk|yog[h]?urt|cream)\b/g,'');
+  return dairy&&/\b(?:cheese|milk|butter|cream|whey|casein|yogh?urt|brie|cheddar|mozzarella|ghee|kefir)\b|牛乳|バター|チーズ/.test(food)||
+    eggs&&/\b(?:eggs?|yolks?|omelet(?:te)?)\b|鶏卵/.test(food)||
+    meat&&/\b(?:beef|pork|chicken|ham|gelatin|fish|salmon|tuna|lard|lamb|turkey|shrimp|prawn|bacon|steak)\b/.test(food);
+}
 export function composite(item,parts) {
-  if(/\b(?:vegan|dairy[ -]?free|plant[ -]?based)\b/i.test(item.name)&&parts.some(x=>/\b(?:cheese|milk|egg|beef|chicken|pork|gelatin)\b/i.test(x.name)&&!/soy|almond|oat |coconut|vegan/i.test(x.name)))return item;
+  if(item.noAutoMatch||item.match||item.basisUnit&&item.basisUnit!=='g'||
+     parts.some(x=>x.basisUnit&&x.basisUnit!=='g'||!Number.isFinite(x.grams)||forbiddenPart(item.name,x)))return item;
   if(!parts.length||parts.some(x=>!x.code || !(x.grams>0)))return item;
   if(parts.length===1&&!keepsQualifiers(item.name,parts[0].name))return item;
   const weight=parts.reduce((s,x)=>s+x.grams,0);
@@ -412,4 +478,37 @@ export async function batch(text){
   }
   if(failed.length||!items.length)throw Error((failed.length?'Check line '+failed.join(', ')+'. ':'')+'Use one exact food and weight per line, up to 40 lines. Try “30 g almonds”.');
   return items;
+}
+
+// Full-string identity for measured foods. Never promote loose word hits from search.
+export async function exactFood(name,strict=false) {
+  const text=String(name??'').trim().normalize('NFKC');
+  if(!text||text.length>500)return;
+  const [world,norway]=strict?[]:await Promise.all([
+    import('./world.js?v=18').catch(()=>null),import('./norway.js?v=18').catch(()=>null)
+  ]);
+  // Only an exact named preparation can explicitly include an exclusion,
+  // e.g. broth left uneaten or peeled fruit. Never strip these qualifiers.
+  const regional=world?.worldMatch(text,true)??norway?.norwayMatch(text,true);
+  if(regional)return regional;
+  if(/(?:\b(?:vegan|without|omit|leftover|instead|except|not|minus|mock|substitute|unidentified|unknown|flavoured|flavored|remaining|discarded)\b|抜き|なし|不使用|\d\s*(?:g|kg|ml|oz|grams?)\b)/i.test(text))return;
+  const db=await (catalog ||= build().catch(error=>{catalog=null;throw error}));
+  const row=db.ids.get(text.replace(/^fdc(?=\d)/,''));
+  if(row)return world?.worldFood(row.id)??row.get();
+  if(!strict){
+    if(/[ぁ-龯ァ-ヿ]/u.test(text)){
+      const match=world?.worldMatch(text);
+      if(match)return match;
+    }
+    const known=identity({name:text,values:{}},'',db);
+    if(known)return world?.worldFood(known.code)??known;
+  }
+  // A loose bag of words cannot distinguish a second food from a flavour.
+  if(!strict && /\b(?:with|and|plus|including|no|excluding|except|or)\b|[+&]/iu.test(text))
+    return world?.worldMatch(text)??norway?.norwayMatch(text);
+  const terms=foodTerms(text);
+  if(!terms.length||terms.length>20||/^(cheese|meat|fruit|dessert|meal|chicken|bread|sandwich|candy|cereal|snack|food|fish|milk|rice|sauce)$/i.test(terms.join(' ')))return;
+  const hit=bestRecord(direct(db,terms));
+  if(hit)return world?.worldFood(hit.code)??hit;
+  return world?.worldMatch(text)??norway?.norwayMatch(text);
 }

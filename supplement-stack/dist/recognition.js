@@ -1,11 +1,13 @@
-import {gtin,badPanel} from './label.js?v=13';
-import {matches as findMatches} from './composition.js?v=17';
-export {parseLabel} from './label.js?v=13';
-import { food, round } from './meals.js?v=17';
+import {officialPackage} from './package-match.js?v=18';
+import {officialDrink} from './evidence.js?v=18';
+import {gtin,badPanel,panelInfo} from './label.js?v=18';
+import {matches as findMatches} from './composition.js?v=18';
+export {parseLabel} from './label.js?v=18';
+import { food, round } from './meals.js?v=18';
 import { pantry } from './pantry.js?v=7e';
 
 import { japaneseFoods } from './japan.js';
-import { japaneseItem } from './meal-review.js?v=17';
+import { japaneseItem } from './meal-review.js?v=18c';
 
 // Used only to give manual and on-device searches some portion shortcuts.
 // Cloud estimates never use this parser.
@@ -108,7 +110,7 @@ export function describe(text) {
 }
 let catalog;
 export async function search(text) {
-  const query = text.trim().toLowerCase();
+  const query = text.normalize('NFKC').trim().toLowerCase();
   if (!query) return [];
   catalog ||= { ...pantry, ...(await import('./foods.js?v=7e')).default };
   const words = query.split(/\s+/);
@@ -116,28 +118,33 @@ export async function search(text) {
     ([code, [name]]) => code === query || words.every((w) => name.toLowerCase().includes(w)),
   );
   const rank = ([code, [name]]) => (name.toLowerCase().startsWith(words[0]) ? 0 : 500) + name.length;
-  const local = Object.entries(japaneseFoods)
-    .filter(
-      ([code, row]) =>
-        code === query ||
-        row.native.includes(query) ||
-        words.every((word) => row.name.toLowerCase().includes(word)),
-    )
-    .map(([code]) => japaneseItem(code, 100));
-  const ranked=await findMatches(query,20);
-  return ranked.concat(local,
-    matches
-      .sort((a, b) => rank(a) - rank(b))
-      .slice(0, 40)
-      .map(([code, row]) => food(code, 100, null, row)),
-  ).filter((x,i,a)=>a.findIndex(y=>y.code===x.code)===i)
-    .sort((a,b)=>priority(a)-priority(b));
+  const [catalogues,norway]=await Promise.all([
+    import('./world.js?v=18').catch(()=>null),import('./norway.js?v=18').catch(()=>null)
+  ]);
+  const {exactFood}=await import('./composition.js?v=18');
+  const regional=[...catalogues?.worldSearch(query,24)??[],...norway?.norwaySearch(query,16)??[]];
+  const exact=await exactFood(query);
+  const library=await findMatches(query,20);
+  const unique=new Map();
+  for(const found of [exact,...regional,...library,...matches
+        .sort((a,b)=>rank(a)-rank(b)).slice(0,40).map(([code,row])=>food(code,100,null,row))]){
+    if(!found||unique.has(found.code)) continue;
+    unique.set(found.code,catalogues?.worldFood(found.code)??found);
+  }
+  const weights=new Map([...unique.values()].map(x=>[x.code,priority(x)]));
+  return [...unique.values()].sort((a,b)=>weights.get(a.code)-weights.get(b.code)).slice(0,48);
   function priority(x){
+    if(x.code===exact?.code)return -100;
     const name=x.name.toLowerCase();
-    if(query===name || x.code===query)return -2;
-    const different=/\b(meatless|substitute|imitation|fat only|skin only|rendered|shortening|babyfood|infant formula)\b/;
-    if((different.test(name)||/^fat, /.test(name))&&!different.test(query)&&!query.includes("fat"))return 2;
-    return 0;
+    if(query===name || x.code===query)return -80;
+    const different=/\b(meatless|substitute|imitation|fat only|skin only|rendered|shortening|babyfood|infant formula|roe|powder|lard|flavou?red|ice cream|candy|chips|juice)\b/;
+    const penalty=((different.test(name)||/^fat, |, (?:skin|liver|heart|neck|cartilage|feet|giblets|leaves|cream|paste)(?:,|$)/.test(name))&&!different.test(query)&&!/(?:fat|skin|liver|heart|neck|cartilage|feet|giblets|leaves|cream|paste)/.test(query))?40:0;
+    const native=x.native?.normalize('NFKC').replace(/\s+/gu,'')||'';
+    if(native.includes(query.replace(/\s+/gu,'')))return -20+native.length/100;
+    const begins=name.startsWith(query+',')||name.startsWith(query+' ');
+    const whole=words.every(w=>(' '+name.replace(/[^\p{L}\p{N}]+/gu,' ')+' ').includes(' '+w+' '));
+    const basic=/\b(?:nfs|raw|plain|fresh)\b/.test(name);
+    return penalty+(begins?0:whole?4:8)+(basic?-2:0)+Math.min(name.length/100,1);
   }
 }
 
@@ -259,39 +266,39 @@ async function start() {
     }),
   };
 }
-export async function imageFile(file) {
-  const img = new Image();
-  img.src = URL.createObjectURL(file);
-  try {
-    await img.decode();
-  } finally {
-    URL.revokeObjectURL(img.src);
-  }
-  const canvas = document.createElement('canvas');
-  const scale = Math.min(1, 1800 / Math.max(img.width, img.height));
-  canvas.width = Math.round(img.width * scale);
-  canvas.height = Math.round(img.height * scale);
-  canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-  return canvas;
+export async function imageFile(file){
+  if(!file?.size||file.type&&!file.type.startsWith('image/')||file.type==='image/svg+xml')throw Error('Choose a readable image.');
+  let img,url;
+  try{
+    if(typeof createImageBitmap==='function'){
+      try{img=await createImageBitmap(file,{imageOrientation:'from-image'})}catch{}
+    }
+    if(!img){
+      img=new Image();
+      url=URL.createObjectURL(file);
+      img.src=url;
+      await img.decode();
+    }
+    if(!img.width||!img.height)throw Error('Empty image.');
+    const canvas=document.createElement('canvas'),scale=Math.min(1,1800/Math.max(img.width,img.height));
+    canvas.width=Math.max(1,Math.round(img.width*scale));
+    canvas.height=Math.max(1,Math.round(img.height*scale));
+    const ctx=canvas.getContext('2d',{alpha:false});
+    ctx.fillStyle='#fff';ctx.fillRect(0,0,canvas.width,canvas.height);
+    ctx.imageSmoothingQuality='high';ctx.drawImage(img,0,0,canvas.width,canvas.height);
+    return canvas;
+  }catch{throw Error('Could not read this photo. Try a JPEG or PNG.')}
+  finally{img?.close?.();if(url)URL.revokeObjectURL(url)}
 }
-export function thumb(canvas) {
-  const small = document.createElement('canvas');
-  small.width = small.height = 144;
-  const side = Math.min(canvas.width, canvas.height);
-  small
-    .getContext('2d')
-    .drawImage(
-      canvas,
-      (canvas.width - side) / 2,
-      (canvas.height - side) / 2,
-      side,
-      side,
-      0,
-      0,
-      144,
-      144,
-    );
-  return small.toDataURL('image/jpeg', 0.72);
+export function thumb(canvas){
+  const small=document.createElement('canvas');
+  small.width=small.height=144;
+  const ctx=small.getContext('2d'),scale=144/Math.max(canvas.width,canvas.height);
+  const w=scale*canvas.width,h=scale*canvas.height;
+  ctx.fillStyle='#fff';ctx.fillRect(0,0,144,144);
+  ctx.imageSmoothingQuality='high';
+  ctx.drawImage(canvas,(144-w)/2,(144-h)/2,w,h);
+  return small.toDataURL('image/jpeg',.78);
 }
 export async function classify(canvas) {
   session ||= start().catch((e) => {
@@ -330,49 +337,170 @@ export async function classify(canvas) {
     .slice(0, 3)
     .map((x) => x.name);
 }
+const libraries=new Map();
 function script(src) {
-  return new Promise((resolve, reject) => {
-    const tag = document.createElement('script');
-    tag.src = 'https://cdn.jsdelivr.net/npm/' + src;
-    tag.onload = resolve;
-    tag.onerror = reject;
+  if(libraries.has(src))return libraries.get(src);
+  const pending=new Promise((resolve,reject)=>{
+    const tag=document.createElement('script');
+    tag.src='https://cdn.jsdelivr.net/npm/'+src;
+    const timer=setTimeout(()=>fail(),12000);
+    const fail=()=>{clearTimeout(timer);tag.remove();reject(Error('Scanner unavailable. Enter the code or label instead.'))};
+    tag.onload=()=>{clearTimeout(timer);resolve()};
+    tag.onerror=fail;
     document.head.append(tag);
   });
+  libraries.set(src,pending);
+  pending.catch(()=>libraries.delete(src));
+  return pending;
 }
-export async function barcode(canvas) {
-  if (window.BarcodeDetector) {
-    const [hit] = await new BarcodeDetector().detect(canvas).catch(() => []);
-    if (hit?.rawValue) return hit.rawValue;
+const retail=['ean_13','upc_a','ean_8','itf'];
+async function nativeCode(canvas){
+  if(!window.BarcodeDetector)return;
+  let hits;
+  try{
+    const support=BarcodeDetector.getSupportedFormats?await BarcodeDetector.getSupportedFormats():retail;
+    const formats=retail.filter(k=>support.includes(k));
+    if(!formats.length)return;
+    hits=await new BarcodeDetector({formats}).detect(canvas);
+  }catch{return}
+  const codes=new Set();
+  for(const hit of hits){
+    if(hit.format&&!retail.includes(hit.format))continue;
+    if(hit.format==='itf'&&!/^\d{14}$/.test(hit.rawValue))continue;
+    try{codes.add(gtin(hit.rawValue))}catch{}
   }
-  if (!window.ZXing) await script('@zxing/library@0.21.3/umd/index.min.js');
-  const img = new Image();
-  img.src = canvas.toDataURL();
+  if(codes.size>1)throw Error('Several barcodes found. Scan one package at a time.');
+  return [...codes][0];
+}
+async function fallbackCode(canvas){
+  if(!window.ZXing)await script('@zxing/library@0.21.3/umd/index.min.js');
+  const {BarcodeFormat:F,DecodeHintType:H}=ZXing;
+  const hints=new Map([[H.POSSIBLE_FORMATS,[F.EAN_13,F.UPC_A,F.EAN_8,F.ITF]]]);
+  const img=new Image();
+  img.src=canvas.toDataURL();
   await img.decode();
-  return (await new ZXing.BrowserMultiFormatReader().decodeFromImageElement(img)).getText();
+  const hit=await new ZXing.BrowserMultiFormatReader(hints).decodeFromImageElement(img);
+  if(hit.getBarcodeFormat()===F.ITF&&!/^\d{14}$/.test(hit.getText()))throw Error('Not a retail code.');
+  return gtin(hit.getText());
 }
-export async function readLabel(canvas, lang) {
-  if (!window.Tesseract) await script('tesseract.js@6.0.1/dist/tesseract.min.js');
-  const worker = await Tesseract.createWorker(lang);
-  try {
-    return (await worker.recognize(canvas)).data.text;
-  } finally {
-    await worker.terminate();
+export async function barcode(canvas){
+  const native=await nativeCode(canvas);
+  if(native)return native;
+  try{return await fallbackCode(canvas)}
+  catch{throw Error('No clear retail barcode. Try a closer photo or type the number.')}
+}
+function scanSize(c,multiplier,limit=2000){
+  const max=Math.max(c.width,c.height);
+  const factor=Math.min(multiplier,limit/max);
+  if(factor===1||factor<1&&(!c.getContext||limit===2000))return c;
+  const target=document.createElement('canvas');
+  target.width=Math.round(c.width*factor);target.height=Math.round(c.height*factor);
+  const ctx=target.getContext('2d');
+  ctx.imageSmoothingQuality='high';ctx.drawImage(c,0,0,target.width,target.height);
+  return target;
+}
+async function scanText(worker,c,secondPass,automatic=false) {
+  async function read(psm,source){
+    if(worker.setParameters)await worker.setParameters({tessedit_pageseg_mode:String(psm)});
+    const {text:output,confidence}= (await worker.recognize(source)).data;
+    const raw=output.slice(0,6000);
+    // Only the isolated capital letter preceding an explicit mass unit.
+    const text=raw.replace(/\bO(?=(?:m?g|mcg)\b)/g,'0').replace(/(serving size)[ \t]*\n+[ \t]*(?=\d)/gi,'$1 ');
+    const info=panelInfo(text);
+    const score=Object.keys(info.values).length+(info.grams.length+info.ml.length===1?5:0);
+    const words=new Set(text.normalize('NFKC').toLowerCase().match(/[a-zà-ž]{4,}|[ぁ-ヿ一-龯]{3,}/gu)||[]);
+    return {text,score,info,confidence:confidence??0,words};
   }
+  const enlarged=scanSize(c,3,automatic?1200:2000);
+  const first=await read(11,enlarged);
+  const dual=r=>r.info.issues.some(x=>x.includes('single nutrition column'));
+  if(!automatic&&dual(first)||first.score>=18||!secondPass())return first.text;
+  // Keep a single complete reading. Never combine digits from two passes.
+  try{
+    const next=await read(6,automatic?scanSize(c,2,1440):first.info.ambiguous?enlarged:scanSize(c,2));
+    // Preserve a column warning even if another pass missed its header.
+    if(first.info.column)return first.text;
+    if(next.info.column)return next.text;
+    if(dual(next))return next.text;
+    if(dual(first))return first.text;
+    const basis=r=>[...r.info.grams.map(x=>x+'g'),...r.info.ml.map(x=>x+'ml')][0];
+    if(basis(first)&&basis(next)&&basis(first)!==basis(next))return first.text+'\nPer '+basis(next);
+    if(automatic&&!first.score&&!next.score){
+      // Use the strongest text reading, including front-facing brand names.
+      // Never join noisy numbers or product codes across separate OCR passes.
+      const quality=r=>Math.min(12,r.words.size)+r.confidence/15;
+      return quality(next)>quality(first)?next.text:first.text;
+    }
+    return next.score>first.score?next.text:first.text;
+  }catch{return first.text}
 }
-let last = 0;
-export async function product(code,signal) {
-  code=gtin(code);
-  if (!/^(\d{8}|\d{12,14})$/.test(code)) throw Error('Enter a valid product number.');
-  if (Date.now() - last < 1500) throw Error('Wait a moment before looking up another code.');
-  last = Date.now();
-  const r = await fetch(
-    'https://world.openfoodfacts.org/api/v2/product/' + code + '.json?fields=product_name,nutriments,brands,ingredients_text,categories',
-    { signal: signal||AbortSignal.timeout(12000) },
-  );
-  if (r.status === 429) throw Error('Lookup limit reached. Use the label or a saved food.');
-  if (!r.ok) throw Error('Product unavailable. Use the label or enter values.');
-  const p = (await r.json()).product;
-  if (!p?.nutriments) throw Error('No label data. Enter the values on the pack.');
+export async function withReader(lang,signal,ms,job){
+  if(signal?.aborted)throw signal.reason??Error('Scan cancelled.');
+  let worker,stopped=false,timer,rejectStop;
+  const end=()=>{stopped=true;if(worker){void worker.terminate().catch(()=>{});worker=null}};
+  const stop=new Promise((_,reject)=>{rejectStop=reject;timer=setTimeout(()=>reject(Error('Scan timed out. Try a clearer photo or paste the panel.')),ms)});
+  const abort=()=>rejectStop(signal.reason??Error('Scan cancelled.'));
+  signal?.addEventListener('abort',abort,{once:true});
+  async function start(){
+    if(!window.Tesseract)await script('tesseract.js@6.0.1/dist/tesseract.min.js');
+    if(stopped)return;
+    worker=await Tesseract.createWorker(lang);
+    if(stopped)return end();
+    return job(worker,()=>!stopped);
+  }
+  try{return await Promise.race([start(),stop])}
+  finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);end()}
+}
+export function readLabel(canvas,lang,signal){
+  return withReader(lang==='jpn'?'jpn+eng':'eng',signal,28000,(worker,active)=>scanText(worker,canvas,active));
+}
+// A lookup may inform several photos. Keep a small private in-memory cache,
+// independent of the saved food library. Never cache a failure or aborted result.
+const lookupPending=new Map(), productCache=new Map(), requested=[];
+let blockedUntil=0;
+export async function product(raw,signal){
+  const code=gtin(raw);
+  if(signal?.aborted)throw signal.reason??Error('Lookup cancelled.');
+  const verified=officialDrink(code)??officialPackage(code);
+  if(verified)return verified;
+  const now=Date.now(),saved=productCache.get(code);
+  if(saved&&now>=saved.fetchedAt&&now-saved.fetchedAt<900000)return structuredClone(saved);
+  if(!signal&&lookupPending.has(code))return structuredClone(await lookupPending.get(code));
+  while(requested.length&&now-requested[0]>=60000)requested.shift();
+  if(now<blockedUntil||requested.length>=15||now-requested.at(-1)<1500)
+    throw Error('Wait a moment before looking up another code.');
+  requested.push(now);
+  const request=lookup(code,signal);
+  if(!signal)lookupPending.set(code,request);
+  try{
+    const result=await request;
+    signal?.throwIfAborted();
+    if(productCache.size>=48)productCache.delete(productCache.keys().next().value);
+    productCache.set(code,structuredClone(result));
+    return result;
+  }finally{if(!signal)lookupPending.delete(code)}
+}
+async function lookup(code,signal){
+  const fields='code,product_name,product_name_ja,product_name_en,nutriments,brands,ingredients_text,categories,product_quantity_unit,serving_quantity_unit,nutrition_data_per,quantity,serving_size';
+  const controller=new AbortController();
+  const timer=setTimeout(()=>controller.abort(),12000);
+  const abort=()=>controller.abort(signal.reason);
+  signal?.addEventListener('abort',abort,{once:true});
+  try{
+    const r=await fetch('https://world.openfoodfacts.org/api/v2/product/'+code+'.json?fields='+fields,{
+      signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer',redirect:'error',
+    });
+    if(r.status===429){blockedUntil=Date.now()+60000;throw Error('Lookup limit reached. Use the label or a saved food.')}
+    if(!r.ok)throw Error('Product unavailable. Use the label or enter values.');
+    const data=await r.json().catch(()=>null);
+    if(!data?.product?.nutriments||data.status===0)throw Error('No label data. Enter the values on the pack.');
+    const p=data.product;
+    const returned=[p.code,data.code].filter(Boolean);
+    if(!returned.length||returned.some(n=>String(n).padStart(14,'0')!==code.padStart(14,'0')))throw Error('Product code mismatch. Check the label.');
+    return catalogProduct(code,p);
+  }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
+}
+function catalogProduct(code,p){
   const values = {};
   for (const [id, name] of Object.entries({
     kcal: 'energy-kcal',
@@ -397,13 +525,18 @@ export async function product(code,signal) {
     d: 'vitamin-d',
     b12: 'vitamin-b12',
     b6: 'vitamin-b6',
+    his:'histidine',ile:'isoleucine',leu:'leucine',lys:'lysine',met:'methionine',phe:'phenylalanine',
+    thr:'threonine',trp:'tryptophan',val:'valine',ala:'alpha-linolenic-acid',la:'linoleic-acid',
     se: 'selenium',
     iodine: 'iodine',
     cholesterol:'cholesterol', caffeine:'caffeine', cu:'copper', mn:'manganese', b1:'vitamin-b1',
     b2:'vitamin-b2', b3:'vitamin-pp', b5:'pantothenic-acid', b7:'biotin', e:'vitamin-e',
     k:'vitamin-k', cr:'chromium',mo:'molybdenum',choline:'choline',epa:'eicosapentaenoic-acid',dha:'docosahexaenoic-acid',
   })) {
-    const v = p.nutriments[name + '_100g'];
+    const aliases={b3:['vitamin-b3','niacin'],b5:['vitamin-b5'],b7:['vitamin-b7']};
+    const field=[name,...(aliases[id]||[])].find(k=>Number.isFinite(p.nutriments[k+'_100g']));
+    if(!field||/[<>≤≥-]/.test(p.nutriments[field+'_modifier']||''))continue;
+    const v=p.nutriments[field+'_100g'];
     if (Number.isFinite(v) && v>=0)
       values[id] =
         v *
@@ -413,55 +546,56 @@ export async function product(code,signal) {
             ? 1000
             : 1);
   }
-  const kj=p.nutriments['energy-kj_100g']??p.nutriments.energy_100g,salt=p.nutriments.salt_100g;
-  if(values.kcal==null&&Number.isFinite(kj))values.kcal=kj/4.184;
-  if(values.na==null&&Number.isFinite(salt))values.na=salt*1000/2.54;
+  const n=p.nutriments;
+  const kj=n['energy-kj_100g']??n.energy_100g,salt=n.salt_100g;
+  if(values.kcal==null&&Number.isFinite(kj)&&kj>=0&&!n['energy-kj_modifier'])values.kcal=kj/4.184;
+  if(values.na==null&&Number.isFinite(salt)&&salt>=0&&!n.salt_modifier)values.na=salt*1000/2.5;
   if(badPanel(values))throw Error('Product data has conflicting units. Check the label.');
-  if (!Object.keys(values).length) throw Error('No compatible data. Check the label.');
+  if(!Object.keys(values).length)throw Error('No compatible data. Check the label.');
+  const volume=[p.product_quantity_unit,p.serving_quantity_unit,p.nutrition_data_per,p.quantity,p.serving_size]
+    .some(x=>/(?:^|\d|\s)(?:ml|cl|dl|l|fl\.? oz)\b/i.test(String(x??'')));
+  const norm=x=>typeof x==='string'?x.trim().slice(0,120):'';
   return {
-    barcode: code,
-    name: p.product_name || code,
-    ingredients: [p.brands,p.categories,p.ingredients_text].filter(Boolean).join(" ").slice(0,800),
-    values,
-    grams: 100,
-    source: 'Open Food Facts · ' + code + ' · ODbL',
-    note: 'Check serving and 100 g basis against package',
+    barcode:code,name:norm(p.product_name)||norm(p.product_name_ja)||norm(p.product_name_en)||code,
+    ingredients:[p.brands,p.categories,p.ingredients_text].filter(v=>typeof v==='string').join(' ').slice(0,800),
+    values,grams:100,...(volume?{basisUnit:'ml',ml:100}:{}),fetchedAt:Date.now(),
+    source:'Open Food Facts · '+code+' · ODbL',url:'https://world.openfoodfacts.org/product/'+code,
+    note:'Check serving and 100 '+(volume?'ml':'g')+' basis against package',
   };
 }
 
-// Reuse one bilingual OCR worker, one original at a time. A failed optical
-// pass must leave the visual model and the other package photos available.
+// The retail decoder runs independently so a failed language download cannot
+// discard a barcode. Results always use the original photo positions.
 export async function readPanels(images,signal){
-  const texts=images.map(()=>'');
-  if(!images.some(c=>Math.max(c.width,c.height)>240))return texts;
-  let w,ended=false;
-  function finish(){ended=true;if(w){w.terminate().catch(()=>{});w=null}}
-  signal?.addEventListener('abort',finish,{once:true});
-  let timer;
-  async function run(){
-    if(!window.Tesseract)await script('tesseract.js@6.0.1/dist/tesseract.min.js');
-    if(ended)return;
-    w=await Tesseract.createWorker('jpn+eng');
-    if(ended)return finish();
+  const texts=images.map(()=>''),codes=images.map(()=>'');
+  if(signal?.aborted||!images.length)return texts;
+  const deadline=Date.now()+10000+images.length*4200;
+  const ready=()=>!signal?.aborted&&Date.now()<deadline;
+  const optical=images.some(c=>Math.max(c.width,c.height)>240)?
+    withReader('eng+jpn',signal,deadline-Date.now(),async(worker,active)=>{
+      for(const [i,c] of images.entries()){
+        if(!active()||!ready())break;
+        if(Math.max(c.width,c.height)<=240)continue;
+        try{
+          const text=await scanText(worker,c,()=>active()&&ready()&&deadline-Date.now()>1500*(images.length-i),true);
+          if(active())texts[i]=text;
+        }catch{}
+      }
+    }).catch(()=>{}):Promise.resolve();
+  const retailJob=(async()=>{
     for(const [i,c] of images.entries()){
-      if(ended)break;
-      if(Math.max(c.width,c.height)<=240)continue;
-      try{
-        let src=c;
-        if(Math.max(c.width,c.height)<1000){
-          src=document.createElement('canvas');
-          src.width=c.width*2;src.height=c.height*2;
-          src.getContext('2d').drawImage(c,0,0,src.width,src.height);
-        }
-        texts[i]=(await w.recognize(src)).data.text.slice(0,4000);
-        if(window.BarcodeDetector){
-          const codes=await new BarcodeDetector({formats:['ean_13','upc_a','ean_8']}).detect(c);
-          if(codes.length===1)texts[i]='GTIN '+gtin(codes[0].rawValue)+'\n'+texts[i];
-        }
-      }catch{}
+      if(!ready())break;
+      if(Math.max(c.width,c.height)<=120)continue;
+      // A thumbnail rarely contains enough pixels for a decoder download.
+      // Keep native detection available without requesting external code.
+      const nativeOnly=Math.max(c.width,c.height)<=240||globalThis.navigator?.onLine===false;
+      try{codes[i]=(await (nativeOnly?nativeCode(c):barcode(c)))||''}catch{}
     }
-  }
-  try{await Promise.race([run(),new Promise(resolve=>timer=setTimeout(resolve,10000+images.length*4500))])}
-  catch{}finally{clearTimeout(timer);signal?.removeEventListener('abort',finish);finish()}
-  return texts;
+  })();
+  let timer,stop;
+  const limit=new Promise(resolve=>{stop=resolve;timer=setTimeout(resolve,Math.max(0,deadline-Date.now()))});
+  signal?.addEventListener('abort',stop,{once:true});
+  try{await Promise.race([Promise.all([optical,retailJob]),limit])}
+  finally{clearTimeout(timer);signal?.removeEventListener('abort',stop)}
+  return texts.map((text,i)=>codes[i]?'GTIN '+codes[i]+'\n'+text:text);
 }

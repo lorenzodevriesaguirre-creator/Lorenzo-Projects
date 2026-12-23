@@ -1,0 +1,31 @@
+Regional food composition references
+
+A food table gives a reference for an edible amount. Check package labels, serving sizes and preparation. A matching national food is a generic estimate. Missing entries, traces and upper bounds do not count as zero. Foods use 100 grams of edible weight. US, Japanese, UK and Swiss carbohydrate definitions differ. Food comparisons and combined totals are approximate.
+
+JAPAN
+
+出典　文部科学省「日本食品標準成分表（八訂）増補2023年」から引用、加工
+https://www.mext.go.jp/a_menu/syokuhinseibun/mext_00001.html
+https://www.mext.go.jp/b_menu/1351168.htm
+
+MEXT, Standard Tables of Food Composition in Japan, 2023 supplement, corrected 27 March 2026. Adapted by this app. Food codes and Japanese names follow the main table. English names and search aliases are editorial translations. Macronutrients use the original protein, fat and total carbohydrate fields. Additional columns come from the amino acid and fatty acid tables per 100 g of food. Sugar totals are estimates from seven reported mono- and disaccharides, only where all are quantified. No estimate is made from starch or sugar alcohols. Parenthesised nutrient estimates are flagged. The source’s unquantified and trace values are omitted from totals.
+
+UNITED KINGDOM
+
+Contains public sector information licensed under the Open Government Licence v3.0.
+https://www.nationalarchives.gov.uk/doc/open-government-licence/version/3/
+McCance and Widdowson’s The Composition of Foods Integrated Dataset, Public Health England, 2021. © Crown copyright 2021.
+https://www.gov.uk/government/publications/composition-of-foods-integrated-dataset-cofid
+
+Adapted by this app. Carbohydrates and sugars follow UK available carbohydrate conventions, generally as monosaccharide equivalents excluding fibre. Fibre is AOAC when reported. The app uses cis mono/polyunsaturated fat separately from trans fat where available. Vitamin K refers to K1. Vitamin E uses the alpha-tocopherol fraction. UK retinol equivalents are not converted to RAE. Drinks reported per volume, non-edible weight bases, duplicate code 13-669, unknown calories and incompatible mass totals are omitted. Two inconsistent fatty acid breakdowns are suppressed while retaining total fat.
+
+SWITZERLAND
+
+Swiss Food Composition Database, Federal Food Safety and Veterinary Office, version 7.1, 1 July 2026.
+https://www.naehrwertdaten.ch/en/downloads/
+
+Adapted generic foods from the English workbook. German, French and Italian names are linked by Swiss food ID. The branded worksheet and records with an unspecified basis are excluded. Carbohydrates use the available amount, excluding fibre. Source estimates, recipe calculations and automated calculations are flagged.
+
+COMMON CONVERSIONS
+
+Energy remains as published. EPA and DHA use milligrams. ALA, linoleic acid and amino acids use grams. Niacin uses the reported equivalents. Folate stays out of dietary folate equivalents when conversion is unsupported. Numerical values are drawn from national reference tables and may differ from a specific product. The publishers do not endorse this app.

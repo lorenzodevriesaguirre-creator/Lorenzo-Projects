@@ -1,9 +1,15 @@
+import {directReview,artworkMeal,finishSources} from './meal-sources.js?v=18c';
+import {measuresFor} from './household.js?v=18c';
+import {selectionFrom} from './order-review.js?v=18';
+import {resolveList} from './resolver.js?v=18';
+import {portionFactor,amountFor,estimatedField,niacinFor,needsConversion} from './meals.js?v=18';
+import {panelInfo} from './label.js?v=18';
 import {csv} from './util.js?v=10';
-import {bases,badPanel,gtin} from './label.js?v=13';
-import {batch,enrich,countMicro,matchIngredients} from './composition.js?v=17';
-import {labelledGrams} from './label.js?v=13';
+import {bases,badPanel,gtin} from './label.js?v=18';
+import {batch,enrich,countMicro,matchIngredients} from './composition.js?v=18';
+import {labelledGrams} from './label.js?v=18';
 import { time, sources, supplements } from './data.js?v=7e';
-import { doses, taken } from './store.js?v=17';
+import { doses, taken } from './store.js?v=18';
 import {
   slots,
   mealTitle,
@@ -15,7 +21,7 @@ import {
   setTiming,
   number as n,
   escapeText as esc,
-} from './meals.js?v=17';
+} from './meals.js?v=18';
 import {
   coverage,
   supplementValues,
@@ -25,7 +31,7 @@ import {
   vitamins,
   minerals,
   fatty,
-} from './references.js?v=17';
+} from './references.js?v=18';
 import {
   describe,
   search,
@@ -35,11 +41,11 @@ import {
   product,
   readLabel,readPanels,
   parseLabel,
-} from './recognition.js?v=17';
+} from './recognition.js?v=18c';
 
 import { icon } from './visual.js?v=9';
-import { requestMeal, connected, planningEstimate, kcalRange, cleanLink } from './meal-review.js?v=17';
-import { shift, cleanDate, parseDate } from './store.js?v=17';
+import { requestMeal, connected, planningEstimate, kcalRange, cleanLink } from './meal-review.js?v=18c';
+import { shift, cleanDate, parseDate } from './store.js?v=18';
 import { dayKey } from './data.js?v=7e';
 const tabs = { meals: 'Diary', coverage: 'Nutrients' };
 const macros = ['protein', 'carbs', 'fat'];
@@ -52,7 +58,7 @@ const input = (id, label, value, type = 'text', props = '') =>
 const num = (id, label, value, min = 0, max = 1000000) =>
   input(id, label, value, 'number', `min="${min}" max="${max}" step="any" inputmode="decimal"`);
 const select = (id, opts, value) =>
-  `<select id="nt-${id}" aria-label="${({slot:'Meal',lang:'Label language',order:'Sort foods',mode:'Nutrient references',filter:'Filter nutrients',sex:'Sex',system:'Reference system'})[id] || id}">${Object.entries(opts)
+  `<select id="nt-${id}" aria-label="${({slot:'Meal',lang:'Label language',measure:'Label units',photoLang:'Photo label language',order:'Sort foods',mode:'Nutrient references',filter:'Filter nutrients',sex:'Sex',system:'Reference system'})[id] || id}">${Object.entries(opts)
     .map(([k, label]) => `<option value="${k}" ${value === k ? 'selected' : ''}>${label}</option>`)
     .join('')}</select>`;
 const row = (a, b) => `<div class="nline"><span>${a}</span><strong>${b}</strong></div>`;
@@ -68,11 +74,8 @@ const amount = (items, k) => {
   return (value == null ? '—' : Math.round(value * 10) / 10) + (partial && value != null ? '*' : '');
 };
 function energy(items) {
-  const estimate = planningEstimate(items, 'kcal');
   const { value, partial } = nutritionSum(items, 'kcal');
-  return estimate
-    ? `≈${Math.round(estimate.upper)} kcal${estimate.partial ? '*' : ''}`
-    : `${value == null ? '—' : Math.round(value)} kcal${partial && value != null ? '*' : ''}`;
+  return (value==null?'—':Math.round(value))+' kcal'+(partial&&value!=null?'*':'');
 }
 const link = (href, name) => `<a target="_blank" rel="noopener noreferrer" href="${href}">${name}</a>`;
 const referenceLinks = fold(
@@ -81,6 +84,11 @@ const referenceLinks = fold(
 <p>US references change at 19. EFSA uses adult values from 18. Some European references depend on energy, phytate or different vitamin forms. Those comparisons are omitted. B6 merits review across systems, especially with long-term supplementation. Discuss high intakes with your clinician.</p>
 <p>USDA values use edible weights. Cooking changes yield and water. Choose the entry that matches how you weighed the food. The original routine retains your moisture estimates. Modified foods use database water and your milk setting.</p>
 ${Object.entries({
+  'Anses. 2025. Table de composition nutritionnelle des aliments Ciqual': 'https://doi.org/10.57745/RDMHWY',
+  'Japan, UK and Swiss food tables':'./world-sources.txt',
+  'Matvaretabellen 2026 · Norwegian Food Safety Authority':'https://www.matvaretabellen.no',
+  'Norwegian table sources and licence':'./norway-sources.txt',
+  'Niacin equivalents':'https://ods.od.nih.gov/factsheets/Niacin-HealthProfessional/',
   'US dietary references':
     'https://www.canada.ca/en/health-canada/services/food-nutrition/healthy-eating/dietary-reference-intakes/tables.html',
   'European references': 'https://multimedia.efsa.europa.eu/drvs/index.htm',
@@ -154,7 +162,7 @@ export function guideFor(r,p,mode='personal'){
     return reference((id==='met'?19:adult?33:35)*p.weight/1000,pair,'shared','This is the share supplied by '+r.label.toLowerCase()+' alone. The other amino acid can cover part of the same requirement.');
   }
   if(id==='epa'||id==='dha')return reference(250,'EPA + DHA','shared','EFSA uses one daily reference for both omega-3s. Each percentage shows that nutrient’s contribution to the pair.');
-  if(id==='mono'||id==='poly')return reference(78,'Total fat DV','shared','This shows the share of the FDA total fat reference supplied by this type of fat. There is no separate target here.');
+  if(id==='mono'||id==='poly')return reference(null,'No separate target','none','The bar shows the split between food and supplements.');
   if(id==='sugar')return p.age>=18?reference(90,'EU adult RI','comparison','The EU label reference covers all sugars, including those in fruit and milk. It is not an intake goal.'):reference(130,'Carbohydrate RDA','shared','Share of the daily carbohydrate reference supplied by sugars.');
   if(id==='trans')return reference(2000*.01/9,'WHO · 2,000 kcal','limit','WHO recommends less than 1% of energy from trans fat. This comparison uses a standard 2,000 kcal day.');
   if(id==='caffeine')return reference(p.age>=18?400:2.5*p.weight,'Health Canada','limit','This general ceiling includes food, drinks and logged doses. Sensitivity and medication can lower your tolerance.');
@@ -162,21 +170,22 @@ export function guideFor(r,p,mode='personal'){
   const us=references({...p,system:'us'});
   return reference(us.target[id],'US '+us.type(id));
 }
+const estimateKey=(x,k)=>estimatedField(x,k)||!!(k==='b3'&&amountFor(x,'b3')!=null&&needsConversion(x)&&estimatedField(x,'trp'));
 function nutrientRow(r, mode, items,expanded,ref,energy) {
   const {id, label, unit, food, sup, total, personal, ul}=r;
   const display=v=>v==null?'—':n(v)+' '+unit;
-  const inferred=items.some(x=>x.match?.keys?.includes(id));
+  const inferred=items.some(x=>estimateKey(x,id));
   const contributors=items.map(item=>({
-    name:(item.match?.keys?.includes(id)?'≈ ':'')+item.name,value:nutritionSum([item],id).value
+    name:(estimateKey(item,id)?'≈ ':'')+item.name,value:id==='b3'?niacinFor(item):amountFor(item,id)
   })).filter(x=>x.value>0).sort((a,b)=>b.value-a.value);
   const {value:target,basis,type,detail}=r.guide;
   const percent=total==null||!target?null:100*total/target;
   const limited=type==='limit';
   const basisLabel=({AI:'Adequate intake',RDA:'Daily allowance',PRI:'Reference intake','EU adult RI':'EU adult reference'})[basis]||basis;
-  const width=Math.min(100,percent||0);
+  const width=target?Math.min(100,percent||0):total>0?100:0;
   const brief=v=>v<10?n(v):n(Math.round(v*10)/10);
-  const rate=progressRate(percent);
-  const notes=[limited?percent>=100?'Limit reached':'Daily limit':type==='shared'?'Share of '+basis:type==='comparison'?basis:'',
+  const rate=target?progressRate(percent):'—';
+  const notes=[limited?percent>=100?'Limit reached':'Daily limit':type==='shared'?'Share of '+basis:type==='comparison'||type==='none'?basis:'',
     total!=null&&r.partial?'Partial':''].filter(Boolean);
   const amountText=total==null?'—':brief(total);
   const unitShort=unit.split(' ')[0];
@@ -184,19 +193,19 @@ function nutrientRow(r, mode, items,expanded,ref,energy) {
   const amountClass=total==null?'unreported':r.review||limited&&percent>=100?'nwarn':'';
   const upper=ul?'UL '+n(ul)+' '+r.limitUnit:'';
   const split=`<span class="nut-track" aria-hidden="true"><span style="width:${width}%"><i style="width:${100*share}%"></i><i style="width:${100*(1-share)}%"></i></span></span>`;
-  const missing=items.filter(x=>!Number.isFinite(x.values?.[id])).map(x=>esc(x.name||'Unspecified food'));
+  const missing=items.filter(x=>!Number.isFinite(x.values?.[id])||(id==='b3'&&needsConversion(x)&&amountFor(x,'trp')==null)).map(x=>esc(x.name||'Unspecified food'));
   const gap=type==='reference'&&id!=='na'&&!r.partial&&total!=null&&total<target?target-total:null;
   const range=macros.includes(id)?ref.ranges[macros.indexOf(id)]:({sat:'≤10%',trans:'<1%',...(!ref.eu?{ala:'0.6–1.2%',la:'5–10%'}:{})})[id];
-  const shareInfo=range?.includes('%')&&total!=null&&energy.value>0&&!energy.partial?
+  const shareInfo=range?.includes('%')&&macros.every(k=>!nutritionSum(items,k).partial)&&total!=null&&energy.value>0&&!energy.partial&&!r.partial?
     `<p>${pct(total*(['protein','carbs'].includes(id)?4:9)*100/energy.value)} of logged calories · Guide ${range}</p>`:'';
   return `<details class="nmetric" data-nutrient="${id}" ${expanded.has(id)?'open':''}><summary>
-    <span class="nut-total${percent>=9999.5?' big-rate':''}"><b>${label}</b><span>${inferred?'<span class="sr-only">Estimated </span><i class="estimated-mark" aria-hidden="true">≈</i>':''}${amountText} <small>/ ${brief(target)} ${unitShort}</small></span><strong class="${amountClass}">${rate}</strong></span>
+    <span class="nut-total${percent>=9999.5?' big-rate':''}"><b>${label}</b><span>${inferred?'<span class="sr-only">Estimated </span><i class="estimated-mark" aria-hidden="true">≈</i>':''}${amountText} <small>${target?'/ '+brief(target)+' ':''}${unitShort}</small></span><strong class="${amountClass}">${rate}</strong></span>
     ${split}
     ${notes.length||r.review?`<span class="nut-foot"><small>${notes.join(' · ')}</small>${r.review?`<small class="nwarn">Review · ${upper}</small>`:''}</span>`:''}
     <span class="sr-only">${basisLabel}. Food ${display(food)}, supplements ${display(sup)}</span></summary>
     <div class="nut-details"><div class="nut-key"><span>Food <b>${display(food)}</b></span><span>Supplements <b>${display(sup)}</b></span></div>
     ${inferred?'<p class="estimated-note">≈ Includes food estimates</p>':''}
-    ${row(limited?'Limit · '+basisLabel:basisLabel,display(target))}
+    ${target?row(limited?'Limit · '+basisLabel:basisLabel,display(target)):''}
     ${gap!=null?row(basis==='Muscle gain goal'?'To goal':'Below reference by',display(gap)):''}
     ${id==='d'&&total!=null?row('Logged in IU',n(Math.round(total*40))+' IU'):''}
     ${ul?`<p class="${r.review?'nwarn':''}">Upper limit · ${n(ul)} ${r.limitUnit} · ${r.scope}</p>`:''}
@@ -215,14 +224,16 @@ const recovered=new WeakMap();
 function dayFoods(record){
   const day=rawFoods(record);
   day.items=day.items.map(x=>recovered.get(x)||x);
+  day.meals=day.meals.map(m=>m.recipe?{...m,recipe:{...m.recipe,items:m.recipe.items.map(x=>recovered.get(x)||x)}}:m);
   return day;
 }
 function analysis(record) {
   const {items,meals}=dayFoods(record);
   const kcal=nutritionSum(items,'kcal');
+  const complete=macros.every(k=>!nutritionSum(items,k).partial);
   const shares=macros.map((key,i)=>{
     const nutrient=nutritionSum(items,key);
-    return kcal.value>0 && !kcal.partial && !nutrient.partial && nutrient.value!=null
+    return complete && kcal.value>0 && !kcal.partial && !nutrient.partial && nutrient.value!=null
       ? pct(nutrient.value*[4,4,9][i]*100/kcal.value) : '—';
   });
   const multiple=meals.length>1;
@@ -234,10 +245,15 @@ function analysis(record) {
 export function nutritionView(root, api) {
   const closedGroups=new Set();
   let undo, selectedRows=[], nutrientQuery='', expandedKeys=new Set();
-  const portionSize=items=>items.length===1 && items[0].ml!=null
-    ? n(items[0].ml)+' ml' : n(items.reduce((a,x)=>a+x.grams,0))+' g';
+  const assumedPortion=x=>!x.userWeight&&!x.basisUnit&&!x.servings&&!/^(Label|Menu nutrition)/.test(x.source)&&x.note!=='Edited portion'&&(x.low>0&&x.low<x.grams||x.high>x.grams||x.providerEstimate||x.household||/^Recipe estimate/.test(x.note||''));
+  const portionSize=items=>{
+    const unit=x=>x.basisUnit==='serving'?'servings':x.ml!=null?'ml':'g';
+    const totals={};
+    for(const x of items){const u=unit(x);totals[u]=(totals[u]||0)+(u==='servings'?x.servings:x.ml??x.grams);}
+    return Object.entries(totals).map(([u,v])=>(items.some(x=>unit(x)===u&&assumedPortion(x))?'≈ '+n(v>10?Math.round(v):Math.round(v*10)/10||v):n(v))+' '+(u==='servings'&&v===1?'serving':u)).join(' + ');
+  };
   const labelKey=k=>nutrients[k]?.[0]||({kcal:'Energy',water:'Water'}[k]||k);
-  const estimateKey=(x,k)=>x.match?.keys?.includes(k);
+
   const remember=()=>{undo=structuredClone(draft)};
   let view = 'meals',
     draft,
@@ -252,7 +268,8 @@ export function nutritionView(root, api) {
     notice = '',
     labelData,
     revision = 0;
-  let retryCode='';
+  let retryRevision=-1;
+  let retryCode='',menuDraft,chosenDishes=new Set();
   let mode = 'personal',
     filter = 'all';
   let correction = '',
@@ -264,6 +281,46 @@ export function nutritionView(root, api) {
     diaryOffset = 0,
     returnTo = 'meals',
     prevEditor = null;
+  let inputBefore, previousInput, pendingLookup;
+  const inputState=()=>({description,pictures:pictures.slice(),keepPhoto});
+  function restoreInput(state){
+    description=state?.description||'';
+    pictures=state?.pictures?.slice()||[];
+    keepPhoto=!!state?.keepPhoto;
+    notice=correction=retryCode='';
+    inputBefore=null;
+    intent='new';
+  }
+  function snapshotAnalysis(){
+    prevEditor=structuredClone(draft);
+    previousInput=inputBefore;
+    inputBefore=null;
+  }
+  const localOnly=items=>items.length>12||items.some(x=>x.basisUnit&&x.basisUnit!=='g'||!Number.isFinite(x.grams)||x.grams<=0);
+  const servingText=x=>x.basisUnit==='serving'&&Number.isFinite(x.values?.kcal)?' · '+n(x.values.kcal)+' kcal per serving':'';
+  function cancelPending(){
+    if(retryRevision===revision){
+      const button=root.querySelector('[data-do="analyze"]');
+      if(button)button.textContent=intent==='correct'?'Update estimate':'Estimate meal';
+    }
+    revision++;
+    pending?.abort();
+    pendingLookup?.abort();
+    pending=pendingLookup=null;
+  }
+  // Top-level navigation hides this view without discarding the draft.
+  // Cancel outstanding requests before they can begin a second lookup.
+  function suspend(){
+    const busy=!!pending;
+    cancelPending();
+    retryCode='';
+    if(busy||root.querySelector('[data-do="analyze"]:disabled')){
+      notice='';
+      render();
+    }else if(field('status'))field('status').textContent='';
+  }
+  new MutationObserver(()=>{if(root.hidden)suspend()}).observe(root,{attributes:true,attributeFilter:['hidden']});
+  window.addEventListener('pagehide',suspend);
   const ctx = api.context;
   const settings = () => (ctx().state.nutrition ??= {});
   const profile = () => ({
@@ -282,9 +339,12 @@ export function nutritionView(root, api) {
   const val = (key) => field(key)?.value;
   const top = () => !root.hidden && document.getElementById('viewport').scrollTo(0, 0);
   function reset() {
-    pending?.abort();
+    cancelPending();
+    labelData = null;
+    inputBefore=previousInput=null;
     retryCode='';
     undo = pending = prevEditor = null;
+    menuDraft=null;chosenDishes.clear();
     keepPhoto = needsCode = false;
     extraId = correction = '';
     intent = 'new';
@@ -295,15 +355,29 @@ export function nutritionView(root, api) {
     draft = null; pictures = [];
     notice = description = '';
     results = [];
-    revision++;
   }
-  function show(page) {
+  const positions=new Map();
+  function show(page, returning=false) {
+    const previous=root.dataset.view;
+    const viewport=document.getElementById('viewport');
+    if(previous && !root.hidden && page!==previous && !returning) positions.set(previous,viewport.scrollTop);
     const changed=page!==root.dataset.view;
+    cancelPending();
     view = page;
-    revision++;
     render();
     top();
-    if(changed)api.reveal(root,tabs[page]?0:4);
+    if(changed && !root.hidden){
+      const toast=document.getElementById('toast');
+      if(toast && !toast.querySelector('button'))toast.replaceChildren();
+      if(returning) viewport.scrollTop=positions.get(page) || 0;
+      const heading=root.querySelector('h1');
+      if(heading){
+        heading.tabIndex=-1;
+        heading.setAttribute('aria-label',tabs[page]?'Nutrition, '+tabs[page]:heading.textContent);
+        heading.focus({preventScroll:true});
+      }
+      api.reveal(root,tabs[page]?0:4);
+    }
   }
   function commit(message) {
     reset();
@@ -321,7 +395,7 @@ export function nutritionView(root, api) {
     const old = meal(id);
     at =
       old?.at ??
-      (id === 'lunch' ? (ctx().day.routine?.lunch ?? settings().times?.lunch ?? 750) : ctx().now);
+      (id === 'lunch' ? (ctx().water.routine.lunch ?? settings().times?.lunch ?? 750) : ctx().now);
     actual = old?.logged ? old.at : null;
     draft = structuredClone(
       recipe || old?.recipe || (old?.logged ? null : plan(id)) || { name: mealTitle(id), items: [] },
@@ -357,23 +431,21 @@ export function nutritionView(root, api) {
     if (!rows.length) return '';
     const title = 'How portions affect this estimate';
     return `<details class="planning"><summary>${title}</summary>${rows.map((r) => r.line).join('')}
-    <p>Usual → displayed high estimate. Macros and nutrient coverage use usual portions. Modelled 80th percentile using a triangular range from low, usual and high portion sizes. This assumes portions vary together. Actual odds are unknown. * Partial data.</p></details>`;
+    <p>Logged amount → higher scenario. Macros and nutrient coverage use usual portions. Modelled 80th percentile using a triangular range from low, usual and high portion sizes. This assumes portions vary together. Actual odds are unknown. * Partial data.</p></details>`;
   }
   function dayOverview(items, label, breakdown) {
     const values = macros.map((key, i) => (nutritionSum(items, key).value || 0) * [4, 4, 9][i]);
     const sum = values.reduce((a, b) => a + b, 0);
     const total = nutritionSum(items, 'kcal');
-    const higher = planningEstimate(items, 'kcal');
     const display =
       total.value != null
-        ? Math.round(higher?.upper ?? total.value).toLocaleString('en-US')
+        ? Math.round(total.value).toLocaleString('en-US')
         : items.length
           ? '—'
           : '0';
     const incomplete = total.partial || macros.some(key => nutritionSum(items, key).partial);
-    const high = higher && Math.round(higher.upper) !== Math.round(total.value);
     return `<div class="diary-energy">
-      <div class="energy-count"><b>${display}</b><span>kcal${total.partial ? '*' : ''}</span><small>${high ? 'High estimate' : label}</small></div>
+      <div class="energy-count"><b>${display}</b><span>kcal${total.partial ? '*' : ''}</span><small>${label}</small></div>
       <svg aria-hidden="true" class="macro-ring" viewBox="0 0 120 120">
         <circle cx="60" cy="60" r="52" fill="none" stroke="var(--line)" stroke-width="10"/>
         ${sum ? values.map((value,i) => {
@@ -384,7 +456,7 @@ export function nutritionView(root, api) {
           return `<circle fill="none" cx="60" cy="60" r="52" stroke="${paints[i]}" stroke-width="10" transform="rotate(-90 60 60)" pathLength="100" stroke-dasharray="${part-gap} 100" stroke-dashoffset="${-start-gap/2}"/>`;
         }).join('') : ''}</svg>
       <div class="energy-facts">${macros.map((key, i) => `<div><small><i class="ndot" style="background:${paints[i]}"></i>${['Protein', 'Carbs', 'Fat'][i]}</small><b>${items.length ? amount(items, key) : '0'} g</b></div>`).join('')}</div>
-      ${high ? `<small>Usual portions · ${Math.round(total.value).toLocaleString('en-US')} kcal</small>` : ''}${incomplete ? '<small>* Partial total · — unknown</small>' : ''}${planningView(items)}
+      ${incomplete ? '<small>* Partial total · Missing amounts excluded</small>' : ''}${planningView(items)}
       ${breakdown ? `<details class="macro-detail"><summary>${breakdown.title}</summary>${breakdown.table}</details>` : ''}</div>`;
   }
   function overview() {
@@ -396,9 +468,10 @@ export function nutritionView(root, api) {
     const high = history
       ? []
       : coverage(items, supplementValues(day, record.supplements), profile()).filter((r) => r.review);
-    const planned = water.mealRows.filter((m) => !m.logged);
+    const skipped = water.mealRows.filter(m=>!m.logged&&m.skipped);
+    const planned = water.mealRows.filter((m) => !m.logged&&!m.skipped);
     if (!meal('lunch'))
-      planned.push({ id: 'lunch', at: day.routine?.lunch ?? settings().times?.lunch ?? 750 });
+      (day.mealSkip?.lunch?skipped:planned).push({ id: 'lunch', skipped:!!day.mealSkip?.lunch, at: day.routine?.lunch ?? settings().times?.lunch ?? 750 });
     planned.sort((a, b) => a.at - b.at);
     const entries = history
       ? Object.entries(selected?.meals || {}).map(([id, m]) => ({ ...m, id }))
@@ -426,8 +499,8 @@ export function nutritionView(root, api) {
         ? 'Reuse'
         : logged
           ? recipe
-            ? energy(recipe.items)
-            : 'Add details'
+            ? energy(mealItems)
+            : 'Water only · Add details'
           : m.skipped
             ? 'Edit'
             : recipe
@@ -470,7 +543,8 @@ export function nutritionView(root, api) {
             ? '<p>No meals logged this day.</p>'
             : ''
       }
-      ${history || !planned.length ? '' : `<h2 class="food-heading">Planned<small>${planned.length} left</small></h2><div class="nbox nlist">${planned.map((m) => entry(m, false)).join('')}</div>`}`;
+      ${history || !planned.length ? '' : `<h2 class="food-heading">Planned<small>${planned.length} left</small></h2><div class="nbox nlist">${planned.map((m) => entry(m, false)).join('')}</div>`}
+      ${history || !skipped.length?'':fold('Skipped today · '+skipped.length,skipped.map(m=>entry(m,false)).join(''))}`;
   }
   function dashboard() {
     const context=ctx(), history=diaryOffset!==0;
@@ -523,10 +597,10 @@ export function nutritionView(root, api) {
     return `<div class="nut-head"><div class="review-meta">${date.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'short'})} ${history?btn('present','Today'):''}</div><div class="nutrient-person">${p.system === 'eu' ? 'EFSA' : 'US DRI'} · ${p.age} · ${p.sex === 'm' ? 'Male' : 'Female'}</div></div>
     <div class="nut-filters"><div class="nfields">${select('mode', { personal: 'Personal', dv: 'FDA DV' }, mode)}${select('filter', filters, filter)}</div>
     <label class="nut-search"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="10" cy="10" r="7"/><path d="m15 15 6 6"/></svg><span class="sr-only">Find nutrient</span><input type="search" id="nt-nutquery" value="${esc(nutrientQuery)}" placeholder="Find a nutrient"></label></div>
-    <div class="nut-list"><div class="nut-key"><span>Food</span><span>Supplements</span><small id="nt-count" role="status"></small></div>${empty?`<p class="nut-empty">No intake logged ${history?'on this day':'today'}. The amounts after the slash are your daily references.</p>`:''}${sections}<p id="nt-nothing" hidden>No matches. Try another name or change the filter.</p></div>
+    <div class="nut-list"><div class="nut-key"><span>Food</span><span>Supplements</span><small id="nt-count" role="status"></small></div>${empty?`<p class="nut-empty">No intake logged ${history?'on this day':'today'}. Bars show progress toward your references.</p>`:''}${sections}<p id="nt-nothing" hidden>No matches. ${btn('clearNutrients','Reset search','','nchip')}</p></div>
     <div class="nbox nut-tools">
     <details class="coverage-key"><summary>How to read coverage</summary>
-    <p>Blue shows food and mint shows supplements. ≈ marks a database estimate. Partial totals exclude unknown amounts. The percentage compares your logged total with the reference after the slash. The bar fills at 100%. Stay below limits. Shared references show one nutrient’s contribution to a group. A dash means unknown. Partial totals omit missing data.</p></details>
+    <p>Blue shows food and mint shows supplements. ≈ marks a database estimate. Partial totals exclude unknown amounts. The percentage compares your logged total with the reference after the slash. The bar fills at 100%. Stay below limits. Shared references show one nutrient’s contribution to a group. A dash means unknown.</p></details>
     ${history?'':fold(
       'Supplement breakdown',
       doses(day)
@@ -555,10 +629,12 @@ export function nutritionView(root, api) {
   }
   function visibleRows(){
     const q=nutrientQuery.trim().toLowerCase();
-    const name=x=>x.toLowerCase().replace(/vitamin |·|[- ]/g,'').replace(/fibre/g,'fiber');
+    const name=x=>x.normalize('NFKD').toLowerCase().replace(/\p{M}/gu,'').replace(/vitamin |[^a-z0-9]/gu,'').replace(/fibre/g,'fiber');
     const term=name(q);
+    const aliases={b1:'thiamine thiamin',b2:'riboflavin',b3:'niacin',b5:'pantothenic acid',b6:'pyridoxine p5p',b7:'biotin',b9:'folate folic acid 5mthf',b12:'cobalamin methylcobalamin',potassium:'kalium',na:'sodium salt',ca:'calcium',zn:'zinc',fe:'iron',mg:'magnesium',fiber:'fibre'};
     return selectedRows.filter(x=>{
       if(!q)return true;
+      if(term.length>1&&name(aliases[x.id]||"").includes(term))return true;
       if(/^b\d+$/.test(term))return x.id===term;
       if(/^vitamin +[a-z]$/.test(q))return term==='b'?/^b\d+$/.test(x.id):x.id===term;
       return x.label.toLowerCase().includes(q)||term&&(name(x.label).includes(term)||x.id===term);
@@ -653,7 +729,7 @@ export function nutritionView(root, api) {
       const entries=rows.filter(r=>keys.includes(r.id));
       return fold(name+' · '+entries.filter(r=>r.food!=null).length+'/'+keys.length,
         entries.map(r=>{
-          const estimated=items.some(x=>x.match?.keys?.includes(r.id));
+          const estimated=items.some(x=>estimateKey(x,r.id));
           return row(r.label,r.food==null?'—':(estimated?'≈ ':'')+n(r.food)+' '+r.unit+(r.partial?' *':''));
         }).join(''));
     }).join('');
@@ -661,35 +737,48 @@ export function nutritionView(root, api) {
     const compactNames={b1:'B1',b2:'B2',b3:'B3',b5:'B5',b6:'B6',b9:'Folate',b12:'B12',a:'Vit. A',d:'Vit. D',k:'Vit. K',e:'Vit. E',c:'Vit. C'};
     const ranked=micro.concat('fiber').map(key=>{
       const [label,,dv]=nutrients[key];
-      const total=nutritionSum(items,key);
-      return [key,compactNames[key]||label,dv>0?(total.value||0)/dv:0];
+      const total=rows.find(r=>r.id===key);
+      return [key,compactNames[key]||label,dv>0?(total?.food||0)/dv:0];
     }).filter(r=>r[2]>0).sort((a,b)=>b[2]-a[2]);
     const samples=ranked.slice(0,3);
     const calcium=ranked.find(([id])=>id==='ca');
     if(calcium && calcium[2]>=.1 && !samples.includes(calcium)) samples.splice(2,1,calcium);
     const unresolved=items.filter(x=>countMicro(x)===0);
+    const missingPanel=counts>0&&counts<4&&items.every(x=>x.source?.startsWith('Menu nutrition')&&!x.match);
+    const visibleMicro=(value,key)=>{
+      const estimated=items.some(x=>estimateKey(x,key));
+      const summary=estimated?Number(value.toPrecision(3)):value;
+      return value>=100&&/^(?:mg|µg|mcg)\b/.test(nutrients[key][1])?n(Math.round(value)):n(summary);
+    };
     return `<section class="food-profile"><div class="profile-bits" ${samples.length?"":"hidden"}>${samples.map(([key,label])=>{
-      const {value,partial}=nutritionSum(items,key);
-      return `<div><small>${label}</small><b>${items.some(x=>x.match?.keys?.includes(key))?'≈ ':''}${n(value)} ${nutrients[key][1]}${partial?'*':''}</b></div>`;
+      const {food:value,partial}=rows.find(r=>r.id===key);
+      return `<div><small>${label}</small><b>${items.some(x=>estimateKey(x,key))?'≈ ':''}${visibleMicro(value,key)} ${nutrients[key][1]}${partial?'*':''}</b></div>`;
     }).join('')}</div><details><summary>Vitamins & minerals · ${counts}/${micro.length}</summary>
     <p>For this portion · ≈ estimated · * partial · — unknown. Reported zeros count toward coverage.</p>${summaries}</details>
-    ${unresolved.length ? `<p class="profile-gap">No verified micronutrients for ${unresolved.map(x=>esc(x.name)).join(', ')}. ${unresolved.some(x=>x.noAutoMatch)?'Estimates removed.':'A clearer label or ingredient list may help.'}</p>`:''}
-    ${items.filter(x=>x.scanned?.length).map(x=>`<small>${esc(x.name)} · Read from photo · Check ${esc(x.scanned.map(labelKey).join(', '))} against the package.</small>`).join('')}
+    ${missingPanel?'<small class="micro-gap">Only values published for this serving are shown.</small>':''}
+    ${unresolved.length ? `<p class="profile-gap">No verified micronutrients for ${unresolved.map(x=>esc(x.name)).join(', ')}. ${unresolved.some(x=>x.noAutoMatch)?'No generic estimates applied.':'A clearer label or ingredient list may help.'}</p>`:''}
+    ${items.filter(x=>x.scanned?.length).map(x=>{
+      const photos=[...new Set(x.scanned.flatMap(k=>Array.isArray(x.panelPhotos?.[k])?x.panelPhotos[k]:[]))]
+        .filter(i=>Number.isInteger(i)&&i>=1&&i<=6).sort((a,b)=>a-b);
+      const where=photos.length?(photos.length===1?'Photo ':'Photos ')+photos.join(', '):'Read from photo';
+      const check=draft.review?.question&&/check.*package/i.test(draft.review.question)?'':' · Check the label';
+      return `<small>${items.length>1?esc(x.name)+' · ':''}${where} · ${esc(x.scanned.map(labelKey).join(', '))}${check}</small>`;
+    }).join('')}
     ${items.map((x,i)=>{
-      if(x.published?.length&&cleanLink(x.url))return `<small>${link(esc(x.url),esc(x.name)+' ↗')} · Manufacturer label · ${esc(x.published.map(labelKey).join(', '))}</small>`;
+      const published=x.published?.length&&cleanLink(x.url)? `<details class="match-info"><summary>${x.source?.startsWith('Menu nutrition')?'Published menu':'Manufacturer label'}${items.length>1?' · '+(i+1):''} · ${x.published.length} values</summary><small>${link(esc(x.url),esc(x.name)+' ↗')}</small><small>${esc(x.published.map(labelKey).join(', '))}</small></details>`:'';
       if(x.match){
         const m=x.match;
         const count=m.keys.filter(k=>micro.includes(k)).length;
         const origin=m.method|| (m.code?'Food estimate':'Ingredient estimate');
         const detail=esc(x.name);
         const countText=count+' vitamin and mineral estimate'+(count===1?'':'s');
-        return `<details class="match-info"><summary>${items.length>1?detail+" · ": ""}${esc(origin)}${items.length===1?" · "+m.keys.length+" values":""}</summary>
-          <small>${esc(m.name||x.name)} · ${countText}</small>
-          <small>${esc(m.source)} ${cleanLink(m.url)?link(esc(m.url),'Source ↗'):''}</small>
+        return published+`<details class="match-info"><summary>${items.length>1?detail+" · ": ""}${esc(origin)}${items.length===1?" · "+m.keys.length+" values":""}</summary>
+          <small>${esc(m.name||x.name)} · ${countText}</small><small>Estimated from a similar food. Actual ingredients and amounts may differ.</small>
+          <small>${esc(m.source)} ${cleanLink(m.url)?link(esc(m.url),'Source ↗'):''}${cleanLink(m.densityURL)?' · '+link(esc(m.densityURL),'Density ↗'):''}</small>
           ${fold('Estimated nutrients', '<p>'+esc(m.keys.map(labelKey).join(', '))+'</p>')}
           ${btn('unmatch','Remove estimates',i,'nchip')}</details>`;
       }
-      return '';
+      return published;
     }).join('')}</section>`;
   }
   function totals() {
@@ -698,13 +787,13 @@ export function nutritionView(root, api) {
       old &&
       ((draft.original && !old.logged) ||
         (old.logged && JSON.stringify(draft.items) === JSON.stringify(old.recipe?.items)))
-        ? old
+        ? {...old,unknown:old.unknown??moisture(draft,ctx().state.h).unknown}
         : moisture(draft, ctx().state.h);
     const range = kcalRange(draft.items);
     return (
       dayOverview(
         draft.items,
-        range ? `${range[0]}–${range[1]} kcal` : draft.review ? 'Estimate' : 'Total',
+        range ? `${range[0]}–${range[1]} kcal` : draft.items.every(x=>x.basisUnit==='serving'&&x.source?.startsWith('Menu nutrition')) ? 'Menu' : draft.items.every(x=>x.published?.includes('kcal'))?'Label':draft.review ? 'Estimate' : 'Total',
       ) +
       profileSummary(draft.items) +
       `<small class="nmoisture">${water.unknown && !water.milk && !water.solid ? 'Dietary water unknown' : water.milk + water.solid + ' ml dietary water' + (water.unknown ? ' · partial' : '')}</small>`
@@ -714,25 +803,57 @@ export function nutritionView(root, api) {
     if (!review) return '';
     const links = (review.links || []).map(cleanLink).filter(Boolean);
     const hasMenu = draft.items.some((x) => x.source?.startsWith('Menu nutrition'));
-    const note = hasMenu
+    const receipts=draft.items.filter(x=>x.receipt&&!x.manual?.length&&Number.isFinite(x.receipt.checked)&&
+      x.receipt.checked<=Date.now()+60000&&Date.now()-x.receipt.checked<7*3600*1000);
+    const current=draft.items.filter(x=>x.restaurant||x.published?.length);
+    const checks=review.checks||[];
+    const live=receipts.length&&current.length===receipts.length&&current.every(x=>receipts.includes(x));
+    const liveText=live?(receipts.some(x=>x.receipt.via==='reader')?'Menu matched · indexed copy':receipts.every(x=>x.receipt.kind==='pdf')?'Menu document checked':hasMenu?'Menu checked online':'Label checked online'):'';
+    const status=liveText||(checks.some(x=>x.state==='changed')?'Listing changed':checks.some(x=>x.state==='saved')?'Saved source · offline or unavailable':draft.items.some(x=>x.receipt)?'Saved source':'');
+    const venue=review.restaurantLookup;
+    const diningNote=venue&&!hasMenu&&!draft.items.some(x=>x.published?.length)?({
+      dish:venue?.modified?'Base dish listed · changes estimated':'Dish listed online · nutrition estimated',
+      venue:'Venue found · recipe estimated',
+      menu:'Menu opened · recipe estimated',
+      saved:'Saved menu link · recipe estimated',
+      limit:'Search limit reached · recipe estimated',
+      unavailable:'Search unavailable · recipe estimated',
+      unmatched:'No reliable menu match · recipe estimated',
+    })[venue.state]:'';
+    const confirmation=review.productLookup?.matched?"Manufacturer values agree · portion estimated":review.productLookup?"Brand page found · check package":"";
+    const note = status||confirmation||diningNote|| (review.local && !hasMenu && !draft.items.some(x=>x.published?.length)?'Matched on device':review.catalogue?'Open Food Facts · possible match':draft.items.some(x=>x.published?.length)?'Manufacturer label':hasMenu
       ? 'Menu nutrition'
       : review.webUnavailable
         ? 'Web search unavailable'
         : review.searched
           ? 'Food search · check sources'
-          : '';
-    const display = links.slice(0, 5);
-    return `<div class="meal-evidence">${note ? `<small>${note}</small>` : ''}
-      ${display.map((url) => link(esc(url.href), esc(url.hostname.replace(/^www\./, '')))).join('')}</div>`;
+          : '');
+    const listed = new Set(draft.items.filter(x=>x.published?.length).map(x=>cleanLink(x.url)?.href));
+    const display = [...new Map(links.filter(url=>!listed.has(url.href)).map(url=>[url.href,url])).values()].slice(0,5);
+    const missing=review.webUnavailable && !diningNote && !live && !status && note!=='Web search unavailable';
+    if (!display.length && !missing && (!note || note==='Manufacturer label')) return '';
+    return `<div class="meal-evidence">${note && note!=='Manufacturer label' ? `<small>${note}</small>` : ''}
+      ${missing?'<small>Web search unavailable</small>':''}
+      ${display.map((url,i) => link(esc(url.href), esc(url.hostname.replace(/^www\./, ''))+(display.length>1?' '+(i+1):'')+' ↗')).join('')}</div>`;
+  }
+  function measureOptions(item,i){
+    const measures=measuresFor(item);
+    if(!measures)return '';
+    const choices=Object.entries(measures).map(([name,g],j)=>'<option value="'+j+'">'+esc(name)+' · '+n(g)+' g</option>').join('');
+    return fold('Household measures',
+      '<div class="measure-line"><label>Unit<select id="nt-unit'+i+'">'+choices+'</select></label>'+
+      num('units'+i,'Amount',1,.01,100)+'</div>'+
+      '<div class="nline"><small>USDA estimate</small>'+btn('useUnit','Apply',i,'nchip')+'</div>');
   }
   function editor() {
     const old = meal(id);
     const logged = old?.logged;
     const review = draft.review;
+    const direct=localOnly(draft.items)||(review?.local&&review?.estimated&&!connected());
     const title = logged
       ? 'Save changes'
       : 'Log ' + (slots[id] || (draft.kind === 'snack' ? 'snack' : 'meal')).toLowerCase();
-    const dup=draft.items.some((x,i,a)=>a.slice(0,i).some(y=>x.name.trim().toLowerCase()===y.name.trim().toLowerCase()&&x.grams===y.grams));
+    const dup=draft.items.some((x,i,a)=>a.slice(0,i).some(y=>x.name.trim().toLowerCase()===y.name.trim().toLowerCase()&&x.basisUnit===y.basisUnit&&portionFactor(x)===portionFactor(y)));
     const category=draft.kind==='snack'?'Snack':mealTitle(id);
     return `<div class="review-meta">${draft.name?.trim().toLowerCase()===category.toLowerCase()?'Portion':category} · ${portionSize(draft.items)}</div><div class="review-title">${thumbnail(draft)}
       <label><span class="sr-only">Meal name</span><textarea maxlength="90" rows="1" id="nt-name" placeholder="Name your meal">${esc(draft.name)}</textarea></label>
@@ -746,11 +867,11 @@ export function nutritionView(root, api) {
         ${review?.question ? '<p class="nwarn question">'+esc(review.question)+'</p>' : ''}
         <div class="eaten">${input('actual', 'Eaten at', clock(actual ?? ctx().now), 'time')}
           ${btn('confirm', title, '', 'primary')}</div>
-        <div class="review-actions">${btn('revise',icon('edit',16)+(review?.question?' Answer question':' Correct estimate'))+btn('newMeal','Replace meal')}</div>`
+        <div class="review-actions">${(direct ? btn('portions',icon('edit',16)+' Edit portions') : btn('revise',icon('edit',16)+(review?.question&&!review.local&&review.question.includes('?')?' Answer question':' Correct estimate')))+btn('newMeal','Replace meal')}</div>`
           : btn('newMeal', 'Choose food', '', 'primary')
       }
       ${sourcesFor(review)}
-      ${review?.assumption ? `<p class="nassumption">${esc(review.assumption)}</p>` : ''}
+      ${review?.assumption && !review.local ? `<p class="nassumption">${esc(review.assumption)}</p>` : ''}
       <div class="review-heading"><h2>Portions</h2>${btn('more', icon('add', 17) + ' Add')}</div>
       ${undo?btn('undoPortion','Undo portion change','','nchip'):''}
       ${draft.items.length>1?fold('Resize recipe',input('multiple','Serving multiple',1,'number','min="0.01" step="any" inputmode="decimal"')+btn('scale','Apply to all portions','','nchip')):''}
@@ -763,14 +884,15 @@ export function nutritionView(root, api) {
             return `<div class="portion">
           <div class="portion-line">
             <button type="button" data-do="detail" data-arg="${i}" class="portion-name" aria-expanded="false"><span>${esc(item.name)} ${icon('down', 14)}</span>
-            <small id="nt-part${i}">${energy([item])}${item.note && item.note !== item.grams + ' g' && item.note !== item.name ? ' · ' + esc(item.note) : ''}</small></button>
-            <label><input aria-label="${esc(item.name)} in ${unit}" type="number" inputmode="decimal" data-qty="${i}" step="any" min=".01" max="20000" value="${roundPortion(item.servings ?? item.ml ?? item.grams)}">${unit}</label>
+            <small id="nt-part${i}">${energy([item])}${assumedPortion(item)?' · Estimated portion':''}${item.note && item.note !== item.grams + ' g' && item.note !== item.name ? ' · ' + esc(item.note) : ''}${servingText(item)}</small></button>
+            <label><input aria-describedby="nt-part${i}" aria-label="${esc(item.name)} in ${unit==='serv'?'servings':unit}" type="number" inputmode="decimal" data-qty="${i}" step="any" min=".01" max="${item.basisUnit==='serving'?100:20000}" value="${roundPortion(item.servings ?? item.ml ?? item.grams)}">${unit}</label>
           </div>
           <div id="nt-info${i}" class="portion-info" hidden>
             <div class="nline">${btn('replace', 'Replace', i) + btn('delete', 'Remove', i)}</div>
             <small>${esc(item.source)}</small>
             ${item.manual?.length?'<small>Edited here · '+esc(item.manual.map(labelKey).join(', '))+'</small>':''}
             ${item.typed?.length?'<small>Typed panel · '+esc(item.typed.map(labelKey).join(', '))+'</small>':''}
+            ${measureOptions(item,i)}
             ${fold('Correct a nutrient',select('nut'+i,Object.fromEntries(['kcal','water',...Object.keys(nutrients)].map(k=>[k,labelKey(k)+' · '+(nutrients[k]?.[1]||(k==='kcal'?'kcal':'g'))])), 'kcal')+num('fix'+i,'Amount in this portion','')+btn('correctField','Update amount',i,'nchip'))}
             ${url ? link(esc(url.href), esc(url.hostname) + ' ↗') : item.barcode ? link('https://world.openfoodfacts.org/product/' + encodeURIComponent(item.barcode), 'Open Food Facts ↗') : ''}
             ${fold('All nutrients', `<div id="nt-values${i}">${itemData(item)}</div>`)}
@@ -788,7 +910,7 @@ export function nutritionView(root, api) {
               'Meal time & defaults',
               input('time', 'Planned for', clock(at), 'time') +
                 (draft.items.length
-                  ? `<div class="nfields">${btn('plan', 'Plan for today') + btn('default', 'Set as default')}</div>`
+                  ? `<div class="nfields">${btn('plan', 'Plan for today') + btn('default', 'Set as default')}</div>${ctx().day.vacation?'<p>The default meal applies to all days. Its time applies to vacations only.</p>':''}`
                   : '') +
                 (plan(id) ? btn('resetMeal', 'Use default meal') : '') +
                 (old && !['breakfast', 'kiwi', 'dinner'].includes(id)
@@ -802,9 +924,10 @@ export function nutritionView(root, api) {
   }
   const roundPortion = (v) => Math.round(v * 100) / 100;
   const itemData = (x) =>
+    '<small>For '+esc(portionSize([x]))+' · '+(x.basisUnit==='serving'?'per-serving source':x.basisUnit==='ml'?'source per 100 ml':'source per 100 g')+'</small>'+
     Object.entries(nutrients)
       .filter(([k]) => x.values[k] != null)
-      .map(([k, [name, unit]]) => row(name, (estimateKey(x,k)?'≈ ':'')+n((x.values[k] * x.grams) / 100) + ' ' + unit))
+      .map(([k, [name, unit]]) => row(name, (estimateKey(x,k)?'≈ ':'')+n(k==='b3'?niacinFor(x):amountFor(x,k)) + ' ' + unit))
       .join('');
   const file = (key, text, camera = false) =>
     `<label class="nchip" tabindex="0" role="button">${text}<input hidden type="file" id="nt-${key}" accept="image/*" ${key==='upload'?'multiple':''} ${camera ? 'capture="environment"' : ''}></label>`;
@@ -812,16 +935,36 @@ export function nutritionView(root, api) {
     '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><path d="M4 6h3l2-3h6l2 3h3a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z"/><circle cx="12" cy="13" r="4"/></svg>';
   const uploadIcon =
     '<svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="4"/><circle cx="9" cy="9" r="1.7"/><path d="M3 17l5-4 4 3 5-6 4 4"/></svg>';
+  function menuSelection(){
+    const group=menuDraft.items[0]?.restaurant;
+    const place=({JP:'Japan',IT:'Italy',PH:'Philippines',US:'United States',GB:'United Kingdom',AU:'Australia'})[group?.market];
+    const n=chosenDishes.size;
+    return `<section class="menu-choices" aria-labelledby="nt-dish-title">
+      <div class="menu-intro"><div><small>${place||'Menu'}</small>
+      <h2 id="nt-dish-title">${esc(menuDraft.name)}</h2></div>${btn('menuBack','Edit input','','nchip')}</div>
+      <p class="menu-prompt">${menuDraft.review.question==='Which dishes did you order?'?'':esc(menuDraft.review.question)}</p>
+      <div class="nbox menu-items" role="group" aria-labelledby="nt-dish-title">${menuDraft.items.map((item,i)=>{
+        const title=item.name.replace(item.restaurant.chain+' ','');
+        const {kcal,protein,fat,carbs}=item.values;
+        return `<label><input type="checkbox" data-dish="${i}" ${chosenDishes.has(i)?'checked':''}>
+          <span><strong>${esc(title)}</strong><small>${[protein,carbs,fat].map((x,j)=>[ 'P','C','F' ][j]+' '+(Number.isFinite(x)?Math.round(x*10)/10+' g':'—')).join(' · ')}</small></span>
+          <b>${item.calculated?.includes('kcal')?'≈ ':''}${Math.round(kcal)}<small>kcal</small></b></label>`;
+      }).join('')}</div>
+      <small>${menuDraft.review.direct?'Menu checked online':'Saved menu'} · Per serving, before custom changes</small>
+      <div class="order-select"><button class="primary" type="button" id="nt-dishes" aria-live="polite" data-do="menuSubmit" ${n?'':'disabled'}>Review order${n?' · '+n:''}</button></div>
+      </section>`;
+  }
   function identify() {
     const picture=pictures[0];
     const revise = intent === 'correct';
     const slotChoices = Object.fromEntries(Object.entries(slots).filter(([k]) => !meal(k)?.logged));
     const pairing = needsCode || !connected();
+    if(menuDraft&&!pending)return menuSelection();
     if (pending)
       return `<div class="nbox working" role="status">
       ${picture ? `<img src="${thumb(picture)}" alt="Meal">` : ''}
       <h2>Analysing your meal…</h2><p>Reading labels, comparing ingredients and checking portions.</p>
-      <div class="nprogress"></div>
+      <div class="nprogress" aria-hidden="true"></div>
       ${btn('stop', 'Cancel')}</div>`;
     return `${
       intent === 'new'
@@ -832,23 +975,23 @@ export function nutritionView(root, api) {
       ${revise ? `<p>${esc(draft.review?.question || draft.name)}</p>` : ''}
       <div class="nbox composer">
         ${picture ? `<div class="photo-grid">${pictures.map((c,i)=>`<div class="preview"><img alt="Meal photo ${i+1}" src="${thumb(c)}"><b>${i+1}</b>${btn('clearPhoto',icon('close',17)+'<span class="sr-only">Remove photo '+(i+1)+'</span>',String(i))}</div>`).join('')}</div>` : ''}
-        <textarea id="nt-desc" aria-label="${revise ? 'Correction' : 'Describe your meal'}" maxlength="${revise ? 600 : 1500}" placeholder="${revise ? 'e.g. I only ate half the rice and had no sauce.' : 'What did you eat? Include portions and brand if known.'}">${esc(revise ? correction : description)}</textarea>
-        <small class="photo-count">${pictures.length===6?'6 / 6 photos':(pictures.length?pictures.length+' / 6 photos · ':'Up to 6 photos · ')+'Front, back or multiple dishes'}</small>
+        <textarea id="nt-desc" aria-label="${revise ? 'Correction' : 'Describe your meal'}" maxlength="${revise ? 600 : 1500}" placeholder="${revise ? 'e.g. I only ate half the rice and had no sauce.' : 'Describe a meal or your order. Include the restaurant and country if you know them.'}">${esc(revise ? correction : description)}</textarea>
+        <small class="photo-count">${pictures.length===6?'6 / 6 photos':(pictures.length?pictures.length+' / 6 photos · ':'Up to 6 photos · ')+'Labels, menus or dishes'}</small>
         <div class="attachments" ${pictures.length===6?"hidden":""}>${file('camera', cameraIcon + ' Camera', true)}${file('upload', uploadIcon + ' Photos')}</div>
       </div>
       ${picture ? `<div class="menu-mode"><label class="keep"><input type="checkbox" id="nt-keep" ${keepPhoto ? 'checked' : ''}>Save first thumbnail</label></div>` : ''}
       ${
         pairing
           ? `<div class="pair" id="nt-pair">
-        ${input('pin', 'Device code · first AI scan', '', 'password', 'inputmode="numeric" pattern="[0-9]*" maxlength="10" autocomplete="off" placeholder="10 digits"')}
-        <small>Saved on this device.</small></div>`
+        <label for="nt-pin">AI device code<small>${picture||revise?'For AI analysis':'Optional for known foods'}</small></label>
+        <input id="nt-pin" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="10" autocomplete="off" placeholder="10 digits"></div>`
           : ''
       }
-      <div id="nt-status" role="status">${esc(notice)}</div>
-      ${btn('analyze', revise ? 'Update estimate' : 'Estimate meal', '', 'primary')}
-      <details class="privacy"><summary>How meal analysis works</summary>
-        <p><b>What’s sent</b> Estimates and corrections send your text, compressed photos and label details through Cloudflare to Google Gemini. Google may review free-tier inputs and use them to improve its products.</p>
-        <p><b>Product lookup</b> Readable codes may be checked with Open Food Facts. Food lookup requests a web search via Tavily when available.</p>
+      <div id="nt-status" role="status" aria-live="polite" aria-atomic="true"></div>
+      ${btn('analyze', retryRevision===revision ? 'Retry AI' : revise ? 'Update estimate' : 'Estimate meal', '', 'primary')}
+      <details class="privacy"><summary>Sources & privacy</summary>
+        <p><b>What’s sent</b> Weighed foods are checked on this device first. AI estimates and corrections send your text, compressed photos and label details through Cloudflare to Google Gemini. Google may review free-tier inputs and use them to improve its products.</p>
+        <p><b>Product lookup</b> Recognised product names from a fixed list and readable barcodes may be checked with Open Food Facts. Only the catalogue name or number is sent there. Menu and label checks request a public product or chain ID from this site. Tavily may receive a public menu or product link, a product name, or the restaurant, locality and dish. The menu search sends no photos or full meal descriptions to Tavily.</p>
         <p><b>Missing nutrients</b> We check each ingredient against food tables. Similar foods and reconstructed recipes give estimates. Unsupported values stay blank. Check the sources in your result. Removing estimates keeps the original label values.</p>
         ${link('https://ai.google.dev/gemini-api/terms', 'Gemini terms ↗')}</details>
       ${
@@ -856,7 +999,7 @@ export function nutritionView(root, api) {
           ? ''
           : `<div class="nbox nlist shortcuts">
         ${intent === 'new' && plan(id) ? btn('usual', icon('clock', 18) + 'Use usual ' + mealTitle(id).toLowerCase() + icon('next', 16)) : ''}
-        ${!picture?btn('weigh',icon('timeline',18)+'Weighed list · offline'+icon('next',16)):''}
+        ${!picture?btn('weigh',icon('timeline',18)+'Match offline only'+icon('next',16)):''}
         ${pictures.length===1?select('photoLang',{eng:'English label',jpn:'Japanese label'},'eng')+btn('readPhoto','Read this label on device'+icon('next',16)):''}
         ${btn('lookup', icon('add', 18) + 'Find food' + icon('next', 16))}
         ${btn('pick', icon('meal', 18) + 'Saved & recent' + icon('next', 16))}
@@ -865,7 +1008,7 @@ export function nutritionView(root, api) {
       }`;
   }
   function lookup() {
-    return `<div class="nbox">${input('query', 'Food name or code', '', 'search', 'placeholder="e.g. chicken breast roasted"')}
+    return `<div class="nbox">${input('query', 'Search food tables offline', '', 'search', 'placeholder="Food name or database code"')}
     <div class="find-tools">${select('order',{match:'Best match',rich:'Most nutrients'},'match')}${btn('search', 'Search', '', 'primary')}</div>${btn('manual', '＋ Enter label')}<small id="nt-searchCount" role="status"></small><div id="nt-matches"></div></div>`;
   }
   function scan() {
@@ -882,6 +1025,9 @@ export function nutritionView(root, api) {
   }
   function labelEditor() {
     const { supp, values, text } = labelData;
+    const info=panelInfo(text);
+    const volume=info.ml.length===1&&!info.grams.length;
+    const basis=info.ambiguous?'':volume?info.ml[0]:info.grams.length===1?info.grams[0]:'';
     const entries = Object.entries(
       supp ? nutrients : { kcal: ['Energy', 'kcal'], water: ['Water', 'g'], ...nutrients },
     );
@@ -889,10 +1035,11 @@ export function nutritionView(root, api) {
       num('val-' + key, label + ' · ' + unit, values[key] ?? ''),
     );
     return `<div class="nbox">${text ? fold('Recognised text', `<pre>${esc(text)}</pre>`) : ''}
-    ${!supp && bases(text).length>1?'<p class="nwarn">Multiple weights found. Use just one column and enter its weight.</p>':''}
+    ${!supp&&text&&(!basis||info.issues?.length)?'<p class="nwarn">Check the units and serving. Use one column only. '+esc(info.issues.join(' '))+'</p>':''}
     <h3 class="food-step">${icon('edit',17)}Product & portion</h3>${input('label', 'Name', '', 'text', 'maxlength="90"')}
     ${input('source', 'Source / product', supp ? 'Supplement label' : text ? 'Scanned label' : 'Package label')}
-    <div class="nfields">${num('basis', supp ? 'Units per serving' : 'Label weight · g', supp ? 1 : labelledGrams(text) ?? (bases(text).length?'':100), 0.01)}${num('portion', supp ? 'Units taken' : 'Portion · g', supp ? 1 : labelledGrams(text) ?? (bases(text).length?'':100), 0.01)}</div>
+    ${supp?'':select('measure',{g:'Grams (g)',ml:'Millilitres (ml)'},volume?'ml':'g')}
+    <div class="nfields">${num('basis',supp?'Units per serving':'Label amount',supp?1:basis,.01)}${num('portion',supp?'Units taken':'Consumed',supp?1:'',.01)}</div>
     </div><div class="nbox"><h3 class="food-step">${icon("nutrition",17)}${supp?'Amounts per serving':'Amounts on label'}</h3><p>Use the units shown. Leave unknowns blank.</p>
     ${supp ? '' : '<div class="nfields">'+fields.slice(0,8).join('')+'</div>'}
     ${[1,2,0,3,4,5].map(index=>{
@@ -958,7 +1105,7 @@ export function nutritionView(root, api) {
       pick: 'Saved & recent',
       library: 'Saved & recent',
       edit: 'Review meal',
-      identify:
+      identify:menuDraft?'Choose your dishes':
         { correct: 'Correct estimate', replace: 'Replace meal', add: 'Add food' }[intent] ||
         (draft?.kind === 'snack' ? 'Log a snack' : 'Log a meal'),
       lookup: 'Find food',
@@ -970,11 +1117,17 @@ export function nutritionView(root, api) {
        <div class="ntabs">${Object.entries(tabs)
          .map(([k, name]) => btn(k, name, '', view === k ? 'nactive' : ''))
          .join('')}</div>`
-      : `<div class="sub-nav">${btn('back', icon('back', 20) + '<span class="sr-only">Back</span>')}<h2>${headings[view]}</h2></div>`;
+      : `<div class="sub-nav">${btn('back', icon('back', 20) + '<span class="sr-only">Back</span>')}<h1>${headings[view]}</h1></div>`;
     // Keep the device code only across edits to the same composer.
     const code = view === 'identify' && !pending ? val('pin') : null;
     root.dataset.view=view;
     root.innerHTML = head + views[view]();
+    // Insert asynchronous messages after the live region is in the tree.
+    const status=field('status');
+    if(status&&view==='identify'&&notice){
+      const message=notice;
+      requestAnimationFrame(()=>{if(status.isConnected&&!status.textContent&&notice===message)status.textContent=message});
+    }
     if(view==="coverage")filterRows();
     if ((code||retryCode) && field('pin')) field('pin').value = code||retryCode;
     if(!pending)retryCode='';
@@ -982,7 +1135,10 @@ export function nutritionView(root, api) {
     root.querySelector('.nactive')?.setAttribute('aria-current', 'page');
   }
   function startInput(purpose) {
+    if(purpose==='correct'&&localOnly(draft.items))return act('portions');
+    inputBefore=inputState();
     intent = purpose;
+    menuDraft=null;chosenDishes.clear();
     notice = correction = '';
     if (purpose !== 'correct') {
       pictures = [];
@@ -998,9 +1154,10 @@ export function nutritionView(root, api) {
     draft = { name: kind === 'snack' ? 'Snack' : mealTitle(id), kind, items: [] };
     at =
       meal(id)?.at ??
-      (id === 'lunch' ? (ctx().day.routine?.lunch ?? settings().times?.lunch ?? 750) : ctx().now);
+      (id === 'lunch' ? (ctx().water.routine.lunch ?? settings().times?.lunch ?? 750) : ctx().now);
   }
   function submitItems(recipe) {
+    snapshotAnalysis();
     undo=null;
     if (intent === 'add') {
       draft.items.push(...recipe.items);
@@ -1014,20 +1171,86 @@ export function nutritionView(root, api) {
     notice = '';
     show('edit');
   }
+  function checkCorrection(result){
+    // A reply with only the changed ingredient cannot safely supersede a
+    // whole meal. Keep the original whenever a portion cannot be identified.
+    const key=x=>x.name.normalize('NFKC').toLowerCase().trim().replace(/\s+/g,' ');
+    const available=new Set(result.items);
+    for(const old of draft.items){
+      const candidates=[...available].filter(x=>key(x)===key(old));
+      if(candidates.length>1)throw Error('Several portions have the same name. Edit them individually in Portions.');
+      const revised=candidates[0];
+      if(!revised)throw Error('The correction omitted a food. Your original meal is unchanged. Remove or replace foods in Portions.');
+      available.delete(revised);
+      // A quantity change never replaces a confirmed or labelled profile.
+      const protectedProfile=old.confirmed||['manual','typed','scanned','published','printed','upperBounds','traces','confirmedKeys','unquantified'].some(k=>old[k]===true||old[k]?.length);
+      if(protectedProfile){
+        const factor=revised.grams/old.grams;
+        const copy=structuredClone(old);
+        for(const k of ['grams','ml','low','high','servings'])if(copy[k]!=null)copy[k]*=factor;
+        if(copy.high>20000)copy.high=20000;
+        if((copy.servings!=null&&!(copy.servings>=.01&&copy.servings<=100))||(copy.ml!=null&&!(copy.ml>=.01&&copy.ml<=20000)))throw Error('Check the portion size. Your original meal is unchanged.');
+        if(factor!==1)copy.note='Edited portion';
+        result.items[result.items.indexOf(revised)]=copy;
+      }
+    }
+  }
   async function analyze() {
     const picture=pictures[0];
-    if (pending) return;
+    if (pending||pendingLookup||root.hidden) return;
     const revise = intent === 'correct';
+    if(revise&&localOnly(draft.items))return back();
+    const retryAI=retryRevision===revision;
     const pin = val('pin');
     const status = field('status');
     if (revise ? !correction.trim() && !picture : !description.trim() && !picture) {
       status.textContent = revise ? 'Describe what to change.' : 'Add a photo or describe the meal.';
-      field('desc').focus();
       return;
     }
+    if(!revise){
+      const initial=++revision;
+      status.textContent='Checking food tables…';
+      let local;
+      const digits=description.normalize('NFKC').trim().replace(/^(?:barcode|jan|upc|ean|gtin)\s*:?\s*/i,'');
+      if(!picture&&/^(?:\d[ -]?){7,13}\d$/.test(digits)){
+        try{
+          const code=gtin(digits);
+          status.textContent='Looking up the product…';
+          await lookupCode(code,initial);
+        }catch(e){if(initial===revision)status.textContent=e.message;}
+        return;
+      }
+      const cached=picture?artworkMeal(pictures,description):null;
+      const localBoard=pictures.length===1&&!cached&&pin!=null&&!/^\d{10}$/.test(pin);
+      if(!picture||cached||localBoard){
+        const controller=new AbortController();
+        pending=controller;
+        try{
+          const options={signal:controller.signal,pin,allowRecipe:pin!=null&&!/^\d{10}$/.test(pin)};
+          const run=localBoard?import('./menu-camera.js?v=18c').then(m=>m.readMenu(pictures,description,controller.signal)).then(b=>b&&finishSources(b,options))
+            :cached?finishSources(cached,options):directReview(description,options);
+          const indicator=setTimeout(()=>{
+            if(initial===revision&&pending===controller){retryCode=pin||''; render();top();}
+          },250);
+          try{local=await run}finally{clearTimeout(indicator)}
+        }catch(e){
+          if(!controller.signal.aborted&&initial===revision)status.textContent='Check the meal description and quantity.';
+        }finally{
+          if(pending===controller){pending=null;if(!local&&initial===revision&&!field('desc'))render();}
+        }
+      }
+      if(initial!==revision||!api.refreshClock())return;
+      if(local){
+        if(local.menuChoices&&local.items.length){
+          menuDraft=local;chosenDishes.clear();retryCode='';render();top();return;
+        }
+        if(!local.items.length){notice=local.review.question;render();return}
+        description='';retryCode='';
+        return submitItems(local);
+      }
+    }
     if (pin != null && !/^\d{10}$/.test(pin)) {
-      status.textContent = 'Enter the 10-digit code to enable AI, or use food search below.';
-      field('pin').focus();
+      field('status').textContent = 'Include a weight or portion for each food, or enter your device code for AI.';
       return;
     }
     const images=pictures.slice();
@@ -1040,7 +1263,7 @@ export function nutritionView(root, api) {
     const timer = setTimeout(() => controller.abort(), 155000);
     try {
       const result = await requestMeal({
-        description,
+        retryAI,description,
         forceSearch: true,
         photos: images,
         lookupProduct: product,
@@ -1054,13 +1277,16 @@ export function nutritionView(root, api) {
       needsCode = false;
       retryCode='';
       pending = null;
+      if(result.menuChoices&&result.items.length){
+        menuDraft=result;chosenDishes.clear();render();top();return;
+      }
       if (!result.items.length) {
         notice = result.review.question || 'What did you eat and how much?';
         render();
         return;
       }
-      prevEditor = structuredClone(draft);
       if (revise) {
+        checkCorrection(result);
         description = (description + '\nCorrection: ' + correction).slice(-1500);
         if (!picture && draft.image) result.image = draft.image;
       }
@@ -1072,6 +1298,7 @@ export function nutritionView(root, api) {
     } catch (e) {
       if (ticket !== revision) return;
       pending = null;
+      if(e.retryAI===true)retryRevision=revision;
       needsCode = !!e.pair;
       if(needsCode)retryCode='';
       notice = controller.signal.aborted
@@ -1087,28 +1314,45 @@ export function nutritionView(root, api) {
     }
   }
   function stop() {
-    pending?.abort();
-    pending = null;
-    revision++;
+    cancelPending();
     render();
   }
   function back() {
     if (pending) return stop();
-    if (view === 'library') return show('meals');
+    if(menuDraft){menuDraft=null;chosenDishes.clear();render();top();return;}
+    if (view === 'library') return show('meals',true);
+    if (view === 'label' && labelData?.origin) {
+      // Back from a nested label form returns to its actual parent. Keep
+      // the replacement index until the user also leaves the lookup.
+      const { page, fields, pasteOpen, searched } = labelData.origin;
+      labelData = null;
+      show(page,true);
+      for (const [key,value] of Object.entries(fields)) field(key).value = value;
+      if (page === 'scan') {
+        field('paste').closest('details').open = pasteOpen;
+        if (fields.paste) field('parsed').textContent = Object.keys(parseLabel(fields.paste)).length+' fields recognised';
+      }
+      if (page === 'lookup' && searched) renderMatches();
+      document.getElementById('viewport').scrollTop = positions.get(page) || 0;
+      return;
+    }
     if (view === 'edit' || view === 'profile' || (labelData?.supp && view === 'label')) {
       const page = returnTo, offset=diaryOffset;
       reset();diaryOffset=offset;
-      return show(page);
+      return show(page,true);
     }
     if (view === 'identify') {
-      if (draft.items.length) return show('edit');
+      if (draft.items.length) {
+        restoreInput(inputBefore);
+        return show('edit',true);
+      }
       reset();
-      return show('meals');
+      return show('meals',true);
     }
     const fromEdit = replacing != null;
     replacing = null;
     results = [];
-    return show(fromEdit ? 'edit' : 'identify');
+    return show(fromEdit ? 'edit' : 'identify',true);
   }
   root.addEventListener('change', (event) => {
     if (event.target.id !== 'nt-date' || !event.target.value) return;
@@ -1146,9 +1390,10 @@ export function nutritionView(root, api) {
     commit(prev?.logged ? 'Meal updated' : 'Meal logged');
     if (!prev?.logged) api.confirmLog?.();
   }
-  function append(items) {
+  function append(items,review) {
     undo=null;
     if (!items.length) return;
+    snapshotAnalysis();
     draft.original = false;
     if (replacing != null) draft.items.splice(replacing, 1, ...structuredClone(items));
     else if (intent === 'replace')
@@ -1157,7 +1402,8 @@ export function nutritionView(root, api) {
       if (!draft.items.length) draft.name = items[0].name;
       draft.items.push(...structuredClone(items));
     }
-    delete draft.review;
+    if(review)draft.review=review;
+    else delete draft.review;
     replacing = null;
     pictures = [];
     description = notice = '';
@@ -1172,18 +1418,21 @@ export function nutritionView(root, api) {
     let list;
     try{ list=await search(query) }catch{ if(ticket===revision)field('matches').textContent='Food tables unavailable. Reopen online or enter the label manually.';return; }
     if (ticket !== revision) return;
-    const candidates = describe(query).filter((x) => x.name && x.grams);
-    const exact=x=>x?.name?.toLowerCase()===query.trim().toLowerCase();
-    results = candidates.some(exact) && !exact(list[0]) ? [...candidates,...list] : [...list.slice(0,1),...candidates,...list.slice(1)];
-    results=results.filter((x,i,a)=>a.findIndex(y=>y.code===x.code&&y.grams===x.grams)===i);
+    const candidates = await resolveList(query).catch(()=>null) || [];
+    if(ticket!==revision)return;
+    results = [...candidates,...list];
+    results=results.filter((x,i,a)=>a.findIndex(y=>(x.code?y.code===x.code:y.name===x.name&&y.basisUnit===x.basisUnit&&y.servings===x.servings)&&y.grams===x.grams)===i);
     if(val('order')==='rich')results.sort((a,b)=>countMicro(b)-countMicro(a));
+    renderMatches();
+  }
+  function renderMatches() {
     field('searchCount').textContent=results.length+(results.length===1?' result':' results')+(results.length?' · Vitamins & minerals':'');
     field('matches').innerHTML =
       results
         .map((x, i) =>
           btn(
             'choose',
-            `<span><b>${esc(x.name)}</b><small>${n(x.grams)} g · ${energy([x])}</small><small>${esc(x.source.split(' · ')[0])} · ${countMicro(x)}/${vitamins.length + minerals.length}</small></span>${icon('add',20)}`,
+            `<span><b>${esc(x.name)}</b><small>${portionSize([x])} · ${energy([x])}</small><small>${esc(x.source.split(' · ')[0])} · ${countMicro(x)}/${vitamins.length + minerals.length}</small></span>${icon('add',20)}`,
             i,
             'nline',
           ),
@@ -1191,17 +1440,38 @@ export function nutritionView(root, api) {
         .join('') || '<p>No match. Try a shorter name or enter a label.</p>';
   }
   async function lookupCode(code, ticket) {
-    code=gtin(code);
-    const item = settings().products?.[code] ?? (await product(code));
-    if (ticket !== revision) return;
-    (settings().products ??= {})[code] = item;
-    const checked=await enrich(item);
-    if(ticket!==revision)return;
-    append([checked]);
-    api.commit();
+    if(ticket!==revision||root.hidden)return;
+    pendingLookup?.abort();
+    const controller=new AbortController();
+    const {signal}=controller;
+    pendingLookup=controller;
+    try{
+      code=gtin(code);
+      const cached=settings().products?.[code];
+      const age=Date.now()-cached?.fetchedAt;
+      const item=age>=0&&age<7*86400000?structuredClone(cached):await product(code,signal);
+      if(ticket!==revision||signal.aborted||root.hidden)return;
+      const chosen=await finishSources({items:[item],review:{links:item.url?[item.url]:[],local:true}},{signal});
+      if(ticket!==revision||signal.aborted||root.hidden)return;
+      const checked=await enrich(chosen.items[0]);
+      if(ticket!==revision||signal.aborted||root.hidden)return;
+      (settings().products ??= {})[code] = item;
+      append([checked],intent!=='add'&&replacing==null?chosen.review:undefined);
+      api.commit();
+    }catch(e){
+      if(ticket===revision&&!signal.aborted)throw e;
+    }finally{
+      if(pendingLookup===controller)pendingLookup=null;
+    }
   }
   function manual(supp = false, text = '') {
-    labelData = { supp, text, values: parseLabel(text) };
+    const origin = !supp && ['scan','lookup','identify'].includes(view) ? {
+      page:view,
+      fields:Object.fromEntries(['code','lang','paste','query','order','photoLang'].filter(k=>field(k)).map(k=>[k,val(k)])),
+      pasteOpen:field('paste')?.closest('details')?.open,
+      searched:!!field('searchCount')?.textContent,
+    } : null;
+    labelData = { supp, text, values: parseLabel(text), origin };
     show('label');
   }
   async function submitLabel() {
@@ -1225,7 +1495,8 @@ export function nutritionView(root, api) {
     const item = {
       name: val('label').trim(),
       grams: portion,
-      values,
+      ...(val('measure')==='ml'?{ml:portion,basisUnit:'ml',noAutoMatch:true}:{}),
+      typed:Object.keys(values),values,
       source: val('source') || 'User entry',
     };
     if (!labelData.supp && (badPanel(values)||basis>20000||portion>20000))return api.toast('Check weights, nutrient units and totals on the label.');
@@ -1299,8 +1570,10 @@ export function nutritionView(root, api) {
       }
       case 'exportN':{
         const date=cleanDate(shift(ctx().date,diaryOffset)),items=dayFoods(state.hdays[dayKey(shift(ctx().date,diaryOffset))]).items;
-        return csv('nutrients-'+date,[['Date','Nutrient','Unit','Food','Supplements','Combined','Reference','Basis','Type','Percent','Food coverage','Matched estimate'],...visibleRows().map(r=>[date,r.label,r.unit,r.food,r.sup,r.total,r.guide.value,r.guide.basis,r.guide.type,r.total==null?'':Math.round(r.total*1000/r.guide.value)/10,r.food==null?'unknown':r.partial?'partial':'reported',items.some(x=>estimateKey(x,r.id))?'yes':'no'])]);
+        return csv('nutrients-'+date,[['Date','Nutrient','Unit','Food','Supplements','Combined','Reference','Basis','Type','Percent','Food coverage','Matched estimate','Estimate sources'],...visibleRows().map(r=>[date,r.label,r.unit,r.food,r.sup,r.total,r.guide.value,r.guide.basis,r.guide.type,r.total==null||!r.guide.value?'':Math.round(r.total*1000/r.guide.value)/10,r.food==null?'unknown':r.partial?'partial':'reported',items.some(x=>estimateKey(x,r.id))?'yes':'no', [...new Set(items.filter(x=>estimateKey(x,r.id)).map(x=>x.match?.source||x.source))].join(' | ')])]);
       }
+      case 'clearNutrients':
+        nutrientQuery='';filter='all';closedGroups.clear();render();field('nutquery').focus();return;
       case 'alerts':
         nutrientQuery='';
         filter = 'high';
@@ -1315,6 +1588,13 @@ export function nutritionView(root, api) {
       }
       case 'usual':
         return edit(id);
+      case 'portions': {
+        const target=root.querySelector('[data-qty]');
+        target?.scrollIntoView({block:'center'});
+        target?.focus({preventScroll:true});
+        target?.select();
+        return;
+      }
       case 'revise':
         return startInput('correct');
       case 'more':
@@ -1323,9 +1603,10 @@ export function nutritionView(root, api) {
         return startInput('replace');
       case 'restore':
         draft = prevEditor;
+        undo=null;
         prevEditor = null;
-        pictures = [];
-        description = '';
+        restoreInput(previousInput);
+        previousInput=null;
         return show('edit');
       case 'edit':
         return edit(arg);
@@ -1396,21 +1677,47 @@ export function nutritionView(root, api) {
         return show('lookup');
       case 'scale': {
         const factor=+val('multiple');
-        if(!Number.isFinite(factor)||factor<=0||draft.items.some(x=>x.grams*factor<.01||x.grams*factor>20000))return api.toast('Check the serving multiple.');
+        if(!Number.isFinite(factor)||factor<=0||draft.items.some(x=>(x.servings??x.ml??x.grams)*factor<.01||(x.servings??x.ml??x.grams)*factor>(x.basisUnit==='serving'?100:20000)||x.grams*factor>20000))return api.toast('Check the serving multiple.');
         remember();
         for(const item of draft.items){
           for(const key of ['grams','servings','ml','low','high'])if(item[key]!=null)item[key]*=factor;
+          if(item.high!=null)item.high=Math.min(20000,item.high);
           item.note='Resized portion';
         }
         draft.original=false;return render();
       }
       case 'undoPortion': if(undo){draft=undo;undo=null;render()}return;
+      case 'useUnit': {
+        const x=draft.items[arg],rows=measuresFor(x);
+        const chosen=rows&&Object.entries(rows)[+val('unit'+arg)];
+        const count=+val('units'+arg);
+        if(!chosen||!Number.isFinite(count)||count<.01||count>100)return api.toast('Check the number of units.');
+        const [name,per]=chosen;
+        const g=Math.round(count*per*1000)/1000;
+        if(g<.01||g>20000)return api.toast('Check the portion size.');
+        const target=root.querySelector('[data-qty="'+arg+'"]');
+        if(!target||!x.grams||x.ml!=null)return;
+        target.value=String(g);
+        delete target.dataset.undo;
+        // Use the same validation, live totals and undo as direct gram edits.
+        target.dispatchEvent(new Event('input',{bubbles:true}));
+        if(!target.validity.valid||Math.abs(x.grams-g)>.001)return;
+        x.household=true;
+        x.estimated=[...new Set([...(x.estimated||[]),...Object.keys(x.values)])];
+        x.note=count+' × '+per+' g · '+name;
+        render();
+        const again=root.querySelector('[data-do="detail"][data-arg="'+arg+'"]');
+        again?.focus({preventScroll:true});
+        again?.scrollIntoView({block:'center'});
+        return;
+      }
       case 'correctField':{
         const x=draft.items[arg],k=val('nut'+arg),v=val('fix'+arg);
-        const values={...x.values,[k]:+v*100/x.grams};
-        if(!v||x.grams<=0||badPanel(values))return api.toast('Check the amount and units for this portion.');
+        const values={...x.values,[k]:+v/portionFactor(x)};
+        if(!v||+v<0||!Number.isFinite(+v)||!(portionFactor(x)>0)||(x.basisUnit!=='serving'&&badPanel(values)))return api.toast('Check the amount and units for this portion.');
         remember();x.values=values;
         x.manual=[...new Set([...(x.manual||[]),k])];
+        delete x.receipt;
         if(x.published)x.published=x.published.filter(key=>key!==k);
         if(x.scanned)x.scanned=x.scanned.filter(key=>key!==k);
         if(x.typed)x.typed=x.typed.filter(key=>key!==k);
@@ -1431,10 +1738,11 @@ export function nutritionView(root, api) {
           !mealId(id) ||
           !draft.name.trim() ||
           !draft.items.length ||
-          draft.items.some((x) => !(x.grams > 0 && x.grams <= 20000)) ||
+          draft.items.some((x) => !(x.basisUnit==='serving'?x.servings>=.01&&x.servings<=100:x.basisUnit==='ml'?x.ml>=.01&&x.ml<=20000:x.grams>0&&x.grams<=20000)) ||
           [...root.querySelectorAll('[data-qty]')].some((e) => !e.value || !e.validity.valid)
         )
           return api.toast('Check the meal name and portions.');
+        if (pending) return;
         if (action === 'save') {
           const copy = structuredClone(draft);
           copy.original = false;
@@ -1469,7 +1777,11 @@ export function nutritionView(root, api) {
         return render();
       case 'weigh': {
         const ticket=++revision;
-        try{const items=await batch(description);if(ticket===revision)append(items)}
+        try{
+          const result=await directReview(description,{online:false,allowRecipe:true});
+          if(!result?.items?.length)throw Error('Include a weight or portion for each food, such as 35 g Brie and one banana.');
+          if(ticket===revision){description='';submitItems(result)}
+        }
         catch(e){if(ticket===revision)field('status').textContent=e.message}
         return;
       }
@@ -1478,6 +1790,24 @@ export function nutritionView(root, api) {
         const ticket=++revision;field('status').textContent='Reading on device…';
         const text=await readLabel(pictures[0],val('photoLang'));
         if(ticket===revision)manual(false,text);return;
+      }
+      case 'menuBack':
+        menuDraft=null;chosenDishes.clear();render();top();field('desc')?.focus();return;
+      case 'menuSubmit':{
+        if(!menuDraft||pending)return;
+        const selection=selectionFrom(menuDraft,[...chosenDishes]);
+        if(!selection)return;
+        const ticket=++revision,ctrl=new AbortController();
+        pending=ctrl;render();
+        try{
+          const recipe=await finishSources(selection,{signal:ctrl.signal});
+          if(ticket!==revision||!api.refreshClock())return;
+          menuDraft=null;chosenDishes.clear();pending=null;
+          return submitItems(recipe);
+        }catch(e){
+          if(ticket===revision){pending=null;render();api.toast('Review the selected dishes.')}
+        }finally{if(pending===ctrl)pending=null}
+        return;
       }
       case 'analyze':
         return analyze();
@@ -1496,6 +1826,7 @@ export function nutritionView(root, api) {
       case 'search':
         return findFoods(val('query'));
       case 'unmatch': {
+        remember();
         const item=draft.items[arg];
         for(const k of item.match.keys)if(!item.manual?.includes(k))delete item.values[k];
         delete item.match;
@@ -1530,6 +1861,15 @@ export function nutritionView(root, api) {
     if(el===field('nutquery')){nutrientQuery=el.value;filterRows()}
     if(el===field('paste'))field('parsed').textContent=Object.keys(parseLabel(el.value)).length+' fields recognised';
     if(el===field('query')){revision++;results=[];field('matches').innerHTML='';field('searchCount').textContent=''}
+    if(el.dataset.dish!=null&&menuDraft){
+      if(el.checked&&chosenDishes.size>=12){el.checked=false;api.toast('Choose up to 12 dishes.');return;}
+      if(el.checked)chosenDishes.add(+el.dataset.dish);
+      else chosenDishes.delete(+el.dataset.dish);
+      const submit=field('dishes');
+      submit.disabled=!chosenDishes.size;
+      submit.textContent='Review order'+(chosenDishes.size?' · '+chosenDishes.size:'');
+      return;
+    }
     if (el === field('library')) field('list').innerHTML = libraryRows(el.value);
     if (el === field('name')) {
       draft.name = el.value;
@@ -1538,39 +1878,61 @@ export function nutritionView(root, api) {
     if (el === field('time')) at = minute(el.value);
     if (el === field('actual')) actual = minute(el.value);
     if (el === field('desc')) {
+      // Caption edits cancel pending analysis, but never interrupt photo decoding.
+      if(!root.querySelector('[data-do="analyze"]:disabled')){
+        cancelPending();notice='';if(field('status'))field('status').textContent='';
+      }
       if (intent === 'correct') correction = el.value;
       else description = el.value;
     }
     if (el.dataset.qty != null) {
-      undo=null;
       const i = el.dataset.qty,
         x = draft.items[i],
         v = +el.value;
-      draft.original = false;
-      if (x.servings != null) {
+      el.setCustomValidity('');
+      if(!el.value||!el.validity.valid||!(v>0)||v>20000||(x.basisUnit==='serving'&&v>100))return;
+      const prior=x.servings??x.ml??x.grams;
+      const factor=v/prior;
+      if(!Number.isFinite(factor)||factor<=0||x.grams*factor>20000||x.ml*factor>20000){
+        el.setCustomValidity('Check the portion size.');return;
+      }
+      if(!undo||el.dataset.undo!=='active'){
+        remember();
+        for(const q of root.querySelectorAll('[data-qty]'))delete q.dataset.undo;
+        el.dataset.undo='active';
+      }
+      draft.original=false;
+      if(x.basisUnit==='serving')x.servings=v;
+      else if (x.servings != null) {
         x.gramsPerServing ??= x.grams / x.servings;
         x.servings = v;
         x.grams = x.gramsPerServing * v;
+        if(x.ml!=null)x.ml*=factor;
       } else if (x.ml != null) {
+        const ratio=x.basisUnit==='ml'?1:x.grams/x.ml;
         x.ml = v;
-        x.grams = (v * 244) / 240;
+        x.grams = v*ratio;
       } else x.grams = v;
-      delete x.low;
-      delete x.high;
+      if(x.low!=null)x.low=Math.min(x.grams,x.low*factor);
+      if(x.high!=null)x.high=Math.min(20000,Math.max(x.grams,x.high*factor));
       x.note = 'Edited portion';
-      if (draft.review) draft.review.question = draft.review.assumption = '';
+      if(x.household)delete x.household;
+      if(draft.review){
+        draft.review.assumption='';
+        if(!draft.review.question?.includes('unverified'))draft.review.question='';
+      }
       root.querySelector('.nassumption')?.remove();
       const question=root.querySelector('.question');
-      if(question){
+      if(question&&!draft.review?.question){
         question.remove();
         const revise=root.querySelector('[data-do=revise]');
         if(revise) revise.innerHTML=icon('edit',16)+' Correct estimate';
       }
-      field('part' + i).textContent = energy([x]) + ' · Edited portion';
+      field('part' + i).textContent = energy([x]) + ' · Edited portion'+servingText(x);
       field('values' + i).innerHTML = itemData(x);
       root.querySelector('.review-meta').textContent=(draft.kind==='snack'?'Snack':mealTitle(id))+' · '+portionSize(draft.items);
-      root.querySelector('[data-do=undoPortion]')?.remove();
-      const duplicates=draft.items.some((x,i,a)=>a.slice(0,i).some(y=>x.name.trim().toLowerCase()===y.name.trim().toLowerCase()&&x.grams===y.grams));
+      if(!root.querySelector('[data-do=undoPortion]'))root.querySelector('.review-heading').insertAdjacentHTML('afterend',btn('undoPortion','Undo portion change','','nchip'));
+      const duplicates=draft.items.some((x,i,a)=>a.slice(0,i).some(y=>x.name.trim().toLowerCase()===y.name.trim().toLowerCase()&&x.basisUnit===y.basisUnit&&portionFactor(x)===portionFactor(y)));
       field('duplicates').hidden=!duplicates;
       const open=[...field('total').querySelectorAll('details')].map(d=>d.open);
       field('total').innerHTML = totals();
@@ -1611,15 +1973,23 @@ export function nutritionView(root, api) {
         const next=pictures.slice();
         const submit=root.querySelector('[data-do=analyze]');
         if(submit)submit.disabled=true;
+        for(const key of ['camera','upload'])if(field(key))field(key).disabled=true;
         for(const f of files){
           if(next.length>=6){skipped++;continue}
           try{next.push(await imageFile(f))}catch{skipped++}
           if(ticket!==revision)return;
         }
+        const typing=field('desc')===document.activeElement;
+        const caret=typing?[field('desc').selectionStart,field('desc').selectionEnd]:null;
         pictures=next;
         notice=skipped?skipped+' skipped. Use up to 6 readable photos.':'';
         results=[];
-        return render();
+        render();
+        if(typing&&field('desc')){
+          field('desc').focus({preventScroll:true});
+          field('desc').setSelectionRange(...caret);
+        }
+        return;
       }
       const canvas = await imageFile(file);
       if (ticket !== revision) return;
@@ -1640,7 +2010,7 @@ export function nutritionView(root, api) {
     return !tabs[view] && view !== 'library';
   }
   function refresh() {
-    // Returning from a main tab must not recreate form fields or interrupt a scan.
+    // Returning from a main tab preserves the editable draft.
     if (!editing() || !root.childElementCount) render();
     else if (view === 'edit' && field('total')) field('total').innerHTML = totals();
   }

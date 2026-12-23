@@ -1,3 +1,4 @@
+import { median } from './analytics.js?v=18';
 import {
   activities,
   displayMl,
@@ -6,7 +7,7 @@ import {
   settings,
   timings,
   waterTotal,
-} from './hydration-plan.js?v=16';
+} from './hydration-plan.js?v=18';
 
 export const isoTime = (minute) =>
   `${String(Math.floor(minute / 60) % 24).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
@@ -28,6 +29,10 @@ const field = (key, label, type = 'number', suffix = '') => {
 };
 export const sleepLabels = { clear: 'No interruptions', once: 'Woke once', more: 'Woke more than once' };
 const references = [
+  ['Beverage studies','https://pubmed.ncbi.nlm.nih.gov/26702122/',
+    'A beverage hydration index compares urine output under controlled conditions. It cannot convert drink volume into your personal water retention.'],
+  ['Heat acclimation','https://pubmed.ncbi.nlm.nih.gov/34303307/',
+    'A weather setting cannot provide a measured sweat rate. Heat, high effort and heavy sweating share a single adjustment.'],
   [
     'EFSA, 2010',
     'https://doi.org/10.2903/j.efsa.2010.1459',
@@ -46,7 +51,7 @@ const references = [
   [
     'NATA, 2017',
     'https://pmc.ncbi.nlm.nih.gov/articles/PMC5634236/',
-    'Exercise fluid needs vary with sweat losses and conditions. Avoid forced drinking and excessive intake.',
+    'During exercise, drinking beyond losses can cause dangerously low blood sodium. Avoid forced drinking. In Edit routine, a completed session can estimate sweat from weight change, drinks and urine.',
   ],
   [
     'European Association of Urology',
@@ -89,7 +94,9 @@ export function preferences() {
 export function referencesMarkup() {
   return `  <details class="notes"><summary>Calculations and sources</summary>
     <p id="h-total-water"></p>
-    <p>Charts estimate intake, including meal moisture. They do not measure hydration. The plan uses a two-hour taper and does not scale with body weight.</p>
+    <p>These charts summarize intake. Blood hydration and fluid losses require separate measurements. The two-hour taper is a planning preference. Waking has many causes.</p>
+    <p>Portions are suggestions. Weight changes their size by at most −15% to +10% from 57.5 kg. Training scales with duration for up to three hours. Heat and effort adjust prompts, with a planning cap of 400 ml per exercise hour. These settings cannot determine safe intake for you.</p>
+    <p>Milk moisture uses the saved volume percentage. Recipe moisture uses approximately 1 ml per gram of food water. Missing values make totals partial. Other beverages affect planning by volume, outside the water lines.</p>
     ${references.map(([name, url, description]) => `<p><a href="${url}">${name}</a> · ${description}</p>`).join('')}
   </details>`;
 }
@@ -105,33 +112,28 @@ export function readingHistory(days) {
     )
     .sort(([a], [b]) => dateValue(b) - dateValue(a))
     .slice(0, 14);
-  const matched = rated.map(([date, day]) => {
-    const hasLogs = day.water.length > 0 || Object.keys(day.meals).length > 0;
-    const at = day.reduced ?? 1170;
-    const drinks = waterTotal(
-      day.water.filter((item) => item.at >= at && item.at <= (day.bedtime ?? 1290)),
-    );
-    const meals = foodTotal(
-      Object.values(day.meals).filter((item) => item.at >= at && item.at <= (day.bedtime ?? 1290)),
-    );
-    return { date, day, ml: hasLogs ? drinks + meals : null };
+  const matched = rated.map(([date,day])=>{
+    const end=day.bedtime;
+    if(!Number.isFinite(end))return {date,sleep:day.sleep,reason:'Missing bedtime'};
+    const inWindow=item=>item.at>=end-120&&item.at<=end;
+    const drinks=[...day.water,...(day.other||[])].filter(inWindow);
+    const meals=Object.values(day.meals).filter(inWindow);
+    const partial=meals.some(m=>m.unknown);
+    return {date,sleep:day.sleep,ml:drinks.length?waterTotal(drinks):null,
+      moisture:meals.length?foodTotal(meals):null,partial};
   });
-  const group = (clear) =>
-    matched.filter((row) => row.ml !== null && (row.day.sleep === 'clear') === clear);
-  const uninterrupted = group(true),
-    interrupted = group(false);
-  const average = (rows) => displayMl(rows.reduce((sum, row) => sum + row.ml, 0) / rows.length);
-  const summary =
-    uninterrupted.length && interrupted.length
-      ? `Mean logged water in final 2 hours: ${average(uninterrupted)} without trips (n=${uninterrupted.length}) · ${average(interrupted)} with trips (n=${interrupted.length}).<br>`
-      : '';
-  return (
-    summary +
-    (matched
-      .map(
-        (row) =>
-          `${row.date} · ${sleepLabels[row.day.sleep]}${row.ml === null ? '' : ` · ${displayMl(row.ml)} before bed`}`,
-      )
-      .join('<br>') || 'No feedback recorded.')
-  );
+  const eligible=matched.filter(x=>x.ml!=null&&!x.partial);
+  const groups=Object.entries(sleepLabels).map(([id,label])=>({
+    label,values:eligible.filter(x=>x.sleep===id).map(x=>x.ml)
+  })).filter(x=>x.values.length>=3);
+  if(!matched.length)return 'No feedback recorded.';
+  const summary=groups.length>=2
+    ? 'Median drink volume · '+groups.map(g=>g.label+' '+displayMl(median(g.values))+' (n='+g.values.length+')').join(' · ')
+    : 'Medians appear with at least three drink logs on separate nights in each of two groups.';
+  const lines=matched.map(row=>{
+    const amounts=[row.reason||(row.ml==null?'No late drink log':displayMl(row.ml)+' drinks')];
+    if(row.moisture!=null) amounts.push(row.partial&&!row.moisture?'Meal moisture unknown':(row.partial?'≥ ':'')+displayMl(row.moisture)+' meal moisture');
+    return row.date+' · '+sleepLabels[row.sleep]+' · '+amounts.join(' · ');
+  });
+  return `Final two hours before bed · ${eligible.length}/${matched.length} rated nights with drink logs, known bedtime and no partial meals.<br>${summary}<br>These records cannot establish cause.<br>${lines.join('<br>')}`;
 }

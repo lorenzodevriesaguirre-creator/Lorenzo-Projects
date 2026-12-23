@@ -79,10 +79,33 @@ export const timings = {
   bed: [BED, 0, 1439],
 };
 const minmax = (n, min, max) => Math.min(max, Math.max(min, n));
-export const waterTotal = (items) => items.reduce((sum, item) => sum + item.ml, 0);
+// Paused edits stay in the timeline for review but never count as planned intake.
+export const waterTotal = (items) => items.reduce((sum, item) =>
+  sum + (item.warning && item.index<0 ? 0 : item.ml), 0);
 export const foodTotal = (meals) => meals.reduce((sum, meal) => sum + meal.milk + meal.solid, 0);
 export const displayMl = (n) => `${Math.round(n).toLocaleString('en-US')} ml`;
 export { activities };
+
+// NATA 2017, table 3. The values describe one completed session only.
+// An inconsistent mass balance never becomes a negative rate or a fluid goal.
+export function sweatSummary(values, minutes) {
+  if(!values || !Number.isFinite(minutes) || minutes<=0 || minutes>720) return null;
+  const {beforeKg,afterKg,fluidMl,urineMl}=values;
+  if(![beforeKg,afterKg].every(n=>Number.isFinite(n)&&n>=20&&n<=300) ||
+    ![fluidMl,urineMl].every(n=>Number.isInteger(n)&&n>=0&&n<=10000)) return null;
+  const massMl=Math.round(1000*(beforeKg-afterKg));
+  const loss=massMl+fluidMl-urineMl;
+  const rate=loss*60/minutes;
+  const uncertain=rate<0 || rate>4000 || Math.abs(massMl)>beforeKg*100;
+  const change=(Math.abs(massMl)/10/beforeKg).toFixed(1);
+  const label=massMl===0?'Weight stable':'Weight '+(massMl<0?'up ':'down ')+change+'%';
+  return {
+    loss:uncertain?null:loss,rate:uncertain?null:Math.round(rate),massMl,
+    summary:label+' · '+(uncertain?'Check measurements before using this estimate.':
+      'Estimated sweat '+displayMl(loss)+' ('+displayMl(rate)+'/h).')+
+      (massMl<0?' Avoid forced drinking.':massMl>=beforeKg*20?' Review losses with a sports clinician.':''),
+  };
+}
 
 export function hydrationPrefs(raw = {}) {
   const prefs = {};
@@ -98,6 +121,41 @@ export function hydrationPrefs(raw = {}) {
   prefs.sweat = raw.sweat === 'heavy' ? 'heavy' : 'normal';
   prefs.fixedDinner = raw.fixedDinner === true;
   return prefs;
+}
+// Vacation is a local-time overlay. Portions, body weight, bottle size and
+// previously recorded intake remain shared with the ordinary routine.
+export const vacationWake = 450;
+export function tripSetting(key) {
+  return Object.hasOwn(timings, key) ||
+    ['bathroom','activity','duration','extra','heat','sweat','intensity','fixedDinner',
+      'evening','breakfastDose','lunch'].includes(key) || /^extra[0-9a-z]+$/.test(key);
+}
+export function cleanTrip(raw) {
+  const clean=hydrationPrefs(raw);
+  const result={};
+  for(const [k,v] of Object.entries(raw)){
+    if(!tripSetting(k)) continue;
+    if(Object.hasOwn(clean,k)) {
+      result[k]=typeof clean[k]==='number' ? Math.round(clean[k]) : clean[k];
+    } else if(Number.isInteger(v)&&v>=0&&v<1440) result[k]=v;
+  }
+  return result;
+}
+export function routineDefaults(s, vacation, overrides={}) {
+  if(!vacation) return {...s.h, evening:s.prefs.times.evening, breakfastDose:s.prefs.times.breakfast};
+  const trip=s.options?.trip || {};
+  const wake=overrides?.wake ?? trip.wake ?? vacationWake;
+  const breakfast=trip.breakfast ?? Math.min(1380,wake+30);
+  const bed=trip.bed ?? s.h.bed;
+  const hours=(bed-wake+1440)%1440;
+  // A regular night-shift bedtime can be incompatible with a 07:30 wake.
+  const valid=hours>=120&&hours<=1320;
+  return {
+    ...s.h, activity:'auto', ...trip,
+    wake, breakfast, breakfastDose:trip.breakfastDose ?? breakfast,
+    bed:valid||trip.bed!=null?bed:BED,
+    evening:trip.evening ?? (trip.bed==null&&valid?s.prefs.times.evening:((valid?bed:BED)+1380)%1440),
+  };
 }
 export function buildHydration(id, prefs, supplementEvents) {
   const activity = prefs.activity === 'auto' ? defaults[id] : prefs.activity;
@@ -180,7 +238,18 @@ export function buildHydration(id, prefs, supplementEvents) {
         }
         return hours;
       }
-      const original = shifts[slot] ?? slot;
+      let original = shifts[slot] ?? slot;
+      if (id==='vacation' && slot===1110 && reduced>1290 && dinner<reduced) {
+        original=Math.round((dinner+reduced)/10)*5;
+      }
+      if (id === 'vacation' && typeof slot==='number' && slot < 855) {
+        // Fit the old morning slots between breakfast and the afternoon snack.
+        // Keep their original slot IDs so moves, skips and logs still match.
+        const first = Math.max(wake, prefs.breakfast);
+        const last = activity==='sunday' ? Math.max(first, shifts.pretraining) : Math.max(first,prefs.kiwiTime);
+        const fraction = activity==='sunday' ? (slot-355)/(735-355) : (slot-355)/500;
+        original = Math.round((first+(last-first)*fraction)/5)*5;
+      }
       const routine = slot !== 'evening' && slot !== 'recovery';
       const shifted = routine && original >= reduced;
       const at = shifted ? Math.max(wake, reduced - 30 - 20 * movedEarlier++) : Math.max(wake, original);
@@ -246,7 +315,7 @@ export function intakeSnapshot(plan, day, minute = Infinity) {
     (sum, item) =>
       sum +
       item.ml *
-        (item.to ? minmax((minute - item.at) / (item.to - item.at), 0, 1) : Number(byTime(item))),
+        (item.to > item.at ? minmax((minute - item.at) / (item.to - item.at), 0, 1) : Number(byTime(item))),
     0,
   );
   // The actual series uses only recorded water and explicitly logged meals.

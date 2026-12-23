@@ -1,6 +1,6 @@
-import { applyDay } from './adaptive.js?v=17';
+import { applyDay } from './adaptive.js?v=18';
 import { recommended } from './data.js?v=7e';
-import { cleanDate, units, waterPlan } from './store.js?v=17';
+import { cleanDate, units, waterPlan } from './store.js?v=18';
 
 export function pendingTimes(day, water, choices) {
   const volumes = new Map();
@@ -10,7 +10,8 @@ export function pendingTimes(day, water, choices) {
   }
   if (choices.water) {
     for (const w of water.remaining) {
-      if (w.at >= water.now && !w.warning) {
+      if (w.at >= water.now && !w.warning && w.at>=(water.routine?.wake??0) &&
+          w.at<(water.routine?.bed??2880) && (w.to??w.at)<=(water.routine?.bed??2880)) {
         add(w.at, 1);
         volumes.set(w.at, (volumes.get(w.at) || 0) + w.ml);
       }
@@ -49,5 +50,7 @@ export function reminderPlan(state, day, water, choices, now) {
     return pendingTimes(template, plan, choices);
   });
   days.push(pendingTimes(day, water, choices));
-  return { date: cleanDate(now), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, days };
+  // The version distinguishes current intentional times from old unmarked
+  // templates. No wake time, vacation flag or other preferences are sent.
+  return { scheduleVersion: 18, date: cleanDate(now), zone: Intl.DateTimeFormat().resolvedOptions().timeZone, days };
 }

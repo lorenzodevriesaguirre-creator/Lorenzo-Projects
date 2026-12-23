@@ -1,11 +1,14 @@
+import {inspectBackup,restoreChecked} from './backup.js?v=18';
+import { waterExport, waterMoments } from './analytics.js?v=18';
+import { exposure as loggedExposure } from './model.js?v=7e';
 import {csv,selection,when} from './util.js?v=10';
-import {intakeSnapshot} from './hydration-plan.js?v=16';
-import { logRecipe } from './meals.js?v=17';
-import { nutritionView } from './nutrition.js?v=17';
-import { localDay, nightEnd, loggedMinute } from './adaptive.js?v=17';
-import { routineEditor, saveRoutine, moveForm, volume } from './routine-ui.js?v=17';
-import { notificationSettings, setupPhone } from './notifications.js?v=17';
-import { reminderPlan } from './reminder-plan.js?v=17';
+import {intakeSnapshot, routineDefaults, tripSetting} from './hydration-plan.js?v=18';
+import { logRecipe } from './meals.js?v=18';
+import { nutritionView } from './nutrition.js?v=18c';
+import { localDay, nightEnd, loggedMinute } from './adaptive.js?v=18';
+import { routineEditor, saveRoutine, moveForm, volume } from './routine-ui.js?v=18';
+import { notificationSettings, setupPhone } from './notifications.js?v=18';
+import { reminderPlan } from './reminder-plan.js?v=18';
 import {
   clock,
   dayKey,
@@ -23,8 +26,8 @@ import {
   total,
   sources,
 } from './data.js?v=7e';
-import { carryMarkup, renderCarry, setupCarry } from './carry.js?v=17';
-import { graphMarkup, setupGraphs } from './graphs.js?v=17';
+import { carryMarkup, renderCarry, setupCarry } from './carry.js?v=18';
+import { graphMarkup, setupGraphs } from './graphs.js?v=18';
 import {
   activities,
   foodTotal,
@@ -32,8 +35,8 @@ import {
   displayMl as ml,
   periodTime,
   hydrationPrefs,
-} from './hydration-plan.js?v=16';
-import { chartReadout, drawHydration } from './hydration-chart.js?v=17';
+} from './hydration-plan.js?v=18';
+import { chartReadout, drawHydration } from './hydration-chart.js?v=18';
 import {
   preferences,
   referencesMarkup,
@@ -41,8 +44,8 @@ import {
   parseTime,
   sleepLabels,
   readingHistory,
-} from './hydration-ui.js?v=16';
-import { safety, review } from './information.js?v=16';
+} from './hydration-ui.js?v=18';
+import { safety, review } from './information.js?v=18';
 import { icon, logo, horizon } from './visual.js?v=9';
 import {
   KEY,
@@ -60,7 +63,7 @@ import {
   waterPlan,
   caffeineAt,
   schedule,
-} from './store.js?v=17';
+} from './store.js?v=18';
 
 const $ = (id) => document.getElementById(id);
 const all = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -113,7 +116,7 @@ const { prefs, options, h } = state;
 let session = localDay(state, now);
 key = dayKey(session.date);
 nowMin = session.minute;
-let zone = now.getTimezoneOffset();
+let zone = now.getTimezoneOffset(), zoneName=Intl.DateTimeFormat().resolvedOptions().timeZone;
 let restoring = false;
 let undoPlan;
 
@@ -212,7 +215,7 @@ function appearance() {
     document.body.dataset.phase =
       nowMin < 330 || nowMin >= 1140 ? 'night' : nowMin < 480 || nowMin >= 990 ? 'twilight' : 'day';
 }
-const carryList = () => entries(schedule(day)).filter((x) => x.carry);
+const carryList = () => entries(schedule(day)).filter((x) => x.carry && !day.skip[x.id] && !day.checks[x.id]);
 $('carry').innerHTML = `<div id="school-kit">${carryMarkup()}</div><div id="trip-kit" hidden></div>`;
 $('kinetics').innerHTML = graphMarkup();
 const paint = setupCarry($('carry'), () => ({ list: carryList(), prefs }));
@@ -251,7 +254,7 @@ function header() {
   $('mast').innerHTML = home
     ? `<div class="brand-row"><span class="brand">${logo}Lorenzo Stack</span>
     <div class="clock"><button data-go="carry" aria-label="${day.vacation ? 'Travel kit' : 'School carry'}">${icon('bag', 19)}<span>${day.vacation ? 'Kit' : 'Carry'}</span></button><button data-go="settings" aria-label="Settings">${icon('gear',21)}</button></div></div>
-    <div class="hero-copy">${horizon}<div class="eyebrow">${weekdays(now)}</div><h1>${pretty(now, { month: 'long', day: 'numeric' })}</h1><div class="day-actions">${scenarioButton}<button class="edit-day" data-action="activity" aria-label="Edit today’s routine">${icon('edit',16)}Edit routine</button></div></div>`
+    <div class="hero-copy">${horizon}<div class="eyebrow">${weekdays(session.date)}${nowMin>=1440?' · Overnight':''}</div><h1>${pretty(session.date, { month: 'long', day: 'numeric' })}</h1><div class="day-actions">${scenarioButton}<button class="edit-day" data-action="activity" aria-label="Edit today’s routine">${icon('edit',16)}Edit routine</button></div></div>`
     : `<div class="subhead"><h1>${title}</h1>${active === 'analytics' && panel === 'history' ? (dayKey(selected) === key ? '' : '<button class="text" data-action="today">Today</button>') : scenarioButton}</div>`;
 }
 function scenarioSheet() {
@@ -266,7 +269,7 @@ function scenarioSheet() {
     `<button class="trip-choice" data-action="vacation" role="switch" aria-checked="${day.vacation}">
       <span>Vacation<small>Creatine, D3 + K2, B complex and magnesium</small></span><i></i>
     </button>
-    <p class="caption">${day.vacation ? 'Choosing a daily plan below ends vacation.' : 'Vacation applies every day until switched off.'}</p>
+    <p class="caption">${day.vacation ? 'Choosing a daily plan below ends vacation.' : 'Vacation · Wake at '+time(routineDefaults(state,true).wake)+' local time, every day until switched off.'}</p>
     <div class="section-title"><h3>Today only</h3></div>
     <div class="list">${regular.join('')}</div>`,
   );
@@ -303,14 +306,15 @@ function logButton(data, label, done) {
 function doseRow(item, d = day, date = key) {
   const done = d.checks[item.id],
     skipped = d.skip?.[item.id];
-  const name = item.id === 'd3' ? 'D3 + K2' : supplements[item.supplement].name;
+  const name = item.id === 'd3' ? 'D3 + K2' : item.id==='mg'?'Elemental magnesium':supplements[item.supplement].name;
+  const role = item.id==='thea-night'?'Optional':'Planned';
   const stamp = done
     ? d.actual?.[item.id] == null
       ? 'Logged · time assumed'
       : `${active === 'timeline' ? 'Logged' : 'Logged ' + time(d.actual[item.id])} · ${quantity(d.amounts?.[item.id] ?? item.amount, item.supplement)}${item.id === 'd3' ? ' + ' + quantity(d.amounts?.k2 ?? 100, 'k2') : ''}`
     : skipped
       ? 'Skipped'
-      : doseQty(item);
+      : role + ' · ' + doseQty(item);
   const scheduled = active === 'analytics' && !done ? `${time(item.minute)} · ` : '';
   const editOnly =
     !!item.review || (!done && item.carry && item.minute < nowMin) || skipped || date !== key;
@@ -704,14 +708,18 @@ function waterUI() {
     if(next!=null){waterCursor=next;readWater()}
   };
   $('water-export').onclick=()=>{
-    const times=new Set([water.wake,water.bedtime,+$('h-cursor').value,...water.water.flatMap(x=>[x.at,x.to]),...water.meals.map(m=>m.at),...waterEvents()]);
-    const rows=[['Date','Clock','Minute','Logged plain ml','Projected plain ml','Logged with meals ml','Projected with meals ml','Logged milk ml','Logged solid food ml','Partial logged moisture']];
-    for(const t of [...times].filter(Number.isFinite).sort((a,b)=>a-b)){
-      const v=intakeSnapshot(water,water.record,t),meals=Object.values(record.meals).filter(x=>x.at<=t);
-      const milk=meals.reduce((a,m)=>a+m.milk,0);
-      rows.push([key,when(t),t,v.recorded,v.planned,v.loggedCombined,v.estimated,milk,foodTotal(meals)-milk,meals.some(m=>m.unknown)]);
+    csv('water-'+key,waterExport(key,water,water.record,+$('h-cursor').value,waterFocus));
+  };
+  $('h-plot').onkeydown=e=>{
+    if(!e.target.matches('.h-svg')) return;
+    const t=+$('h-cursor').value,step=e.shiftKey?15:1;
+    const next={ArrowLeft:t-step,ArrowRight:t+step,Home:water.wake,End:water.bedtime,
+      PageUp:waterEvent(-1),PageDown:waterEvent(1)}[e.key];
+    if(Number.isFinite(next)){
+      e.preventDefault();
+      waterCursor=Math.max(water.wake,Math.min(water.bedtime,next));
+      readWater();
     }
-    csv('water-'+key,rows);
   };
   $('h-plot').onclick=e=>{
     const line=e.target.closest('[data-water-line]')?.dataset.waterLine;
@@ -730,9 +738,16 @@ function waterUI() {
       x = ((e.clientX - bounds.left) * svg.dataset.view) / bounds.width;
     const frac = (x - svg.dataset.left) / (svg.dataset.right - svg.dataset.left);
     waterCursor = Math.round(water.wake + Math.max(0,Math.min(1,frac)) * (water.bedtime - water.wake));
+    const nearest=waterEvents().sort((a,b)=>Math.abs(waterCursor-a)-Math.abs(waterCursor-b))[0];
+    const tolerance=6*svg.dataset.view*(water.bedtime-water.wake)/(bounds.width*(svg.dataset.right-svg.dataset.left));
+    if(nearest!=null && Math.abs(nearest-waterCursor)<=tolerance)waterCursor=nearest;
     readWater();
-    const v=intakeSnapshot(water,record,waterCursor);
-    tip.textContent=when(waterCursor)+' · '+ml(v.recorded)+' logged · '+ml(v.loggedCombined)+' with meals';
+    const v=intakeSnapshot(water,water.record,waterCursor);
+    const projected=waterCursor>water.now;
+    const incomplete=(projected?water.meals:Object.values(water.record.meals)).some(m=>m.at<=waterCursor&&m.unknown);
+    const hasLog=water.record.water.some(x=>x.at<=waterCursor)||Object.values(water.record.meals).some(x=>x.at<=waterCursor);
+    tip.textContent=when(waterCursor)+' · '+(projected?'Projected':hasLog?'Logged':'No logs')+
+      (projected||hasLog?' · '+ml(projected?v.planned:v.recorded)+' plain · '+(incomplete?'≥ ':'')+ml(projected?v.estimated:v.loggedCombined)+' with meals':'');
     tip.hidden = false;
     tip.style.left =
       Math.max(10, Math.min(innerWidth - tip.offsetWidth - 10, e.clientX - tip.offsetWidth / 2)) + 'px';
@@ -758,7 +773,7 @@ function waterUI() {
 }
 waterUI();
 function waterEvents(){
-  return [...new Set([...record.water,...Object.values(record.meals)].map(x=>x.at))].filter(t=>t>=water.wake&&t<=water.bedtime).sort((a,b)=>a-b);
+  return waterMoments(water.record).filter(t=>t>=water.wake&&t<=water.bedtime);
 }
 function waterEvent(sign){
   const t=+$('h-cursor').value,events=waterEvents();
@@ -766,20 +781,20 @@ function waterEvent(sign){
 }
 function readWater() {
   const { wake, bedtime } = water;
-  const cursor = Math.max(wake, Math.min(bedtime, waterCursor ?? nowMin));
+  const cursor = Math.max(wake, Math.min(bedtime, Number.isFinite(waterCursor)?waterCursor:nowMin));
   const slider = $('h-cursor');
   slider.min = wake;
   slider.max = bedtime;
   slider.value = cursor;
   slider.style.setProperty('--fraction', (slider.value - slider.min) * 100 / Math.max(1, slider.max - slider.min) + '%');
-  slider.setAttribute('aria-valuetext', time(cursor));
+  slider.setAttribute('aria-valuetext', when(cursor));
   $('h-time').textContent = when(cursor);
   $('water-live').hidden=waterCursor==null;
   $('earlier-event').disabled=waterEvent(-1)==null;
   $('later-event').disabled=waterEvent(1)==null;
   $("earlier-event").parentElement.hidden=$("earlier-event").disabled && $("later-event").disabled;
   selection(key,'water',{cursor:waterCursor,focus:waterFocus});
-  $('h-readout').innerHTML = chartReadout('cumulative', water, water.record, cursor);
+  $('h-readout').innerHTML = chartReadout('cumulative', water, water.record, cursor,waterFocus);
   const line = $('h-cursor-line');
   if (line) {
     const { left, right } = line.closest('svg').dataset;
@@ -789,80 +804,117 @@ function readWater() {
   }
 }
 function plotWater() {
+  const chartFocused=document.activeElement?.matches('#h-plot .h-svg');
   $('h-plot').innerHTML = drawHydration('cumulative', water, water.record, $('h-plot').clientWidth,waterFocus);
   $('source-bars').innerHTML = drawHydration('breakdown', water, water.record);
+  if(chartFocused)$('h-plot').querySelector('.h-svg')?.focus({preventScroll:true});
   readWater();
 }
 function hydration() {
   const next = water.next;
+  // Widen the visual window only. Keep adaptive planning, original wake and bedtime unchanged.
+  const times=waterMoments(water.record);
+  water={...water,wake:Math.min(water.wake,...times),bedtime:Math.max(water.bedtime,...times)};
   $('water-summary').innerHTML =
-    `<div class="water-stats"><div><span>Water logged</span><strong>${ml(water.recorded)}</strong></div>
+    `<div class="water-stats"><div><span>Water logged</span><strong>${water.record.water.length?ml(water.recorded):'—'}</strong></div>
       <div><span>Still planned</span><strong>${ml(Math.max(0, water.forecast - water.recorded))}</strong></div></div>
     ${next ? `<button class="text h-next" data-go="timeline" data-filter="water" data-at="${next.at}">Next · ${periodTime(next)} · ${ml(next.ml)}${next.kind==='as-needed'?' if needed':''} ${icon('next',14)}</button>` : ''}`;
   $('drink-list').innerHTML = records(key);
   $('meal-list').innerHTML = water.mealRows
     .map(
       (m) =>
-        `<label class="option"><input type="checkbox" data-meal="${m.id}" ${m.skipped ? 'disabled' : ''} ${record.meals[m.id] ? 'checked' : ''}>${m.name} · ${m.skipped ? 'Skipped' : '~' + ml(m.milk + m.solid)}</label><button class="text" data-edit-meal="${m.id}" aria-label="Edit ${m.name}">Edit</button>`,
+        `<label class="option"><input type="checkbox" data-meal="${m.id}" ${m.skipped ? 'disabled' : ''} ${record.meals[m.id] ? 'checked' : ''}>${m.name} · ${m.skipped ? 'Skipped' : m.unknown && !m.milk && !m.solid?'Water unknown':(m.unknown?'≥ ':'~') + ml(m.milk + m.solid)}</label><button class="text" data-edit-meal="${m.id}" aria-label="Edit ${m.name}">Edit</button>`,
     )
     .join('');
-  $('h-total-water').textContent =
-    `Plain water plan · ${ml(water.target)}. Recent drinks affect the next 75 minutes. Taper starts at ${time(water.reduced)}.`;
+  const optional=waterTotal(water.remaining.filter(w=>w.kind==='as-needed'));
+  const training=waterTotal(water.remaining.filter(w=>w.kind==='exercise'));
+  const delta=water.forecast-water.target;
+  $('h-total-water').textContent = [
+    `Base plan · ${ml(water.target)} plain water. Projection · ${ml(water.forecast)} (${delta>0?'+':''}${ml(delta)}).`,
+    `Taper · ${when(water.reduced)}–${when(water.sleepAt)}. No catch-up for missed breaks.`,
+    water.routine.adaptive?'Recent drinks affect timing and size for 75 minutes.':'Automatic adjustments paused. Conflicting reminders stay off.',
+    water.remaining.some(w=>w.warning)?'Drinks awaiting review are excluded.':'',
+    optional?`Includes ${ml(optional)} as needed.`:'',
+    water.gym?`Training still planned · ${ml(training)}. Extra setting · ${water.routine.extra>0?'+':''}${ml(water.routine.extra)}.`:'',
+    ...water.reasons,
+  ].filter(Boolean).join(' ');
   const prev = state.hdays[dayKey(shift(session.date, -1))];
   $('feedback').innerHTML =
     `<div class="fields"><label class="field">Bathroom trips last night<select id="sleep">${choose({ '': 'Unrecorded', ...sleepLabels }, prev?.sleep)}</select></label>
     <label class="field">Energy today<select id="energy">${choose({ '': 'Unrecorded', 1: '1 · Low', 2: '2', 3: '3', 4: '4', 5: '5 · High' }, String(record.energy ?? ''))}</select></label></div>
-    <p class="caption">${readingHistory(state.hdays)}</p><p class="caption">Incomplete logs can affect the comparison.</p>`;
+    <p class="caption">${readingHistory(state.hdays)}</p>`;
   plotWater();
 }
 function historyView() {
   const end = shift(session.date, -weekOffset * 7);
   const week = Array.from({ length: 7 }, (_, i) => shift(end, i - 6));
-  let done = 0,
-    count = 0,
-    waterMl = 0,
-    caffeine = 0;
-  const days = week.map((date) => {
-    const k = dayKey(date),
-      d = state.days[k],
-      r = state.hdays[k],
-      summary = d && stats(d);
-    if (summary) {
-      done += summary.done;
-      count += summary.count;
-      caffeine += total(taken(d), 'caffeine');
-    }
-    waterMl += waterTotal(r?.water || []);
-    return `<button aria-label="${shortDate(date)}, ${summary ? summary.percent + '% logged' : 'no saved plan'}" data-day="${k}"  aria-pressed="${dayKey(selected) === k}">${weekdays(date).slice(0, 1)}<b style="--progress:${summary?.percent || 0}%">${date.getDate()}</b><small>${summary ? summary.percent + '%' : '–'}</small></button>`;
+  const trendsOpen=$('week-trends')?.open;
+  const yearBoundary=week[0].getFullYear()!==end.getFullYear();
+  const stamp=date=>yearBoundary?shortDate(date)+', '+date.getFullYear():shortDate(date);
+  const rows = week.map(date=>{
+    const k=dayKey(date),d=state.days[k],r=state.hdays[k];
+    const doses=d?taken(d):[],summary=d?stats(d):null;
+    const meals=Object.values(r?.meals||{});
+    return {date,k,summary,plan:d,doses,extras:d?units(d).filter(x=>x.extra).length:0,
+      water:r?.water?.length?waterTotal(r.water):null,other:r?.other?.length?waterTotal(r.other):null,
+      moisture:meals.length?foodTotal(meals):null,partial:meals.some(m=>m.unknown),energy:r?.energy,sleep:sleepLabels[r?.sleep]};
+  });
+  const done=rows.reduce((a,v)=>a+(v.summary?.done||0),0);
+  const count=rows.reduce((a,v)=>a+(v.summary?.count||0),0);
+  const drinks=rows.filter(x=>x.water!=null);
+  const weekly=rows.flatMap(row=>row.doses);
+  const volume=(n,partial=false)=>n==null?'—':partial&&!n?'Unknown':(partial?'≥ ':'')+ml(n);
+  const sum=name=>rows.some(r=>r[name]!=null)?rows.reduce((a,r)=>a+(r[name]||0),0):null;
+  const days = rows.map(({date,k,summary,water,other}) => {
+    const label=stamp(date)+', '+(summary?summary.percent+'% logged':'no saved plan')+', '+(water==null?'no plain water log':ml(water)+' plain water')+(other!=null?', '+ml(other)+' other drinks':'');
+    return `<button aria-label="${label}" data-day="${k}" aria-pressed="${dayKey(selected)===k}">${weekdays(date).slice(0,1)}<b style="--progress:${summary?.percent||0}%">${date.getDate()}</b><small>${summary?summary.percent+'%':'–'}</small></button>`;
   });
   const k = dayKey(selected),
     d = state.days[k],
     r = state.hdays[k];
   const logs = records(k);
-  const weekHasDrinks = week.some(t=>state.hdays[dayKey(t)]?.water?.length);
+  const dayRows=rows.find(x=>x.k===k);
+  const mealLogs=Object.values(r?.meals||{});
+  const prior=previous(state,selected);
+  const historical=prior.list.filter(x=>x.logged);
+  const half=Number.isFinite(d?.half)&&d.half>=2&&d.half<=9?d.half:prefs.half;
+  const bedtimeAmount=d?loggedExposure([...historical,...taken(d)],'caffeine',d.bed??1290,half):null;
   const emptyDay = !d && !logs && !Object.keys(r?.meals||{}).length && !r?.sleep && !r?.energy;
-  const showCaffeine = d && (prefs.carryover || total(taken(d), 'caffeine') > 0);
+  const showCaffeine = d && (historical.length || total(taken(d), 'caffeine') > 0);
   $('history').innerHTML =
-    `<div class="section-title">${btn('prev', 'Previous week', 'back')}<h3>${shortDate(week[0])} – ${shortDate(end)}</h3>${weekOffset ? btn('next', 'Next week', 'next') : '<span style="width:44px"></span>'}</div>
+    `<div class="section-title">${btn('prev', 'Previous week', 'back')}<h3>${stamp(week[0])} – ${stamp(end)}</h3>${weekOffset ? btn('next', 'Next week', 'next') : '<span style="width:44px"></span>'}</div>
     <div class="week">${days.join('')}</div>
 
-    <h3 class="week-title">Week totals</h3><div class="weekly"><span>Doses<b>${count ? done + ' / ' + count : '–'}</b></span><span>Water<b>${weekHasDrinks || count ? ml(waterMl) : "–"}</b></span><span>Caffeine<b>${count ? caffeine+" mg" : "–"}</b></span></div>
+    <h3 class="week-title">Week totals</h3>
+    <div class="weekly"><span>Doses<b>${count?done+' / '+count:'—'}</b></span><span>Plain water<b>${volume(sum('water'))}</b></span><span>Caffeine<b>${weekly.length?total(weekly,'caffeine')+' mg':'—'}</b></span></div>
+    <p class="caption">Water logged on ${drinks.length}/7 days. Caffeine from supplements only.${sum('other')!=null?' Other drinks · '+ml(sum('other'))+'.':''}${sum('moisture')!=null?' Meal water · '+volume(sum('moisture'),rows.some(x=>x.partial))+'.':''}</p>
     <div class="section-title daily-log"><h2>Daily log</h2><input aria-label="Choose record date" type="date" id="record-date" value="${cleanDate(selected)}" max="${cleanDate(now)}"></div>
     ${
       d
-        ? `<h3 class="log-plan">${icon('pill',16)}${scenario(planId(d)).name} · ${stats(d).done} of ${stats(d).count} logged</h3><p class="caption" ${showCaffeine ? '' : 'hidden'}>Logged caffeine · ${total(taken(d), 'caffeine')} mg · ~${caffeineAt(state, selected, taken(d), d.bed ?? 1290).toFixed(1)} mg at bedtime${prefs.carryover ? ' · includes ' + previous(state, selected).label.toLowerCase() : ''}</p>
-    ${units(d)
+        ? `<h3 class="log-plan">${icon('pill',16)}${scenario(planId(d)).name} · ${stats(d).done} of ${stats(d).count} planned doses logged${dayRows?.extras?' · '+dayRows.extras+' additional':''}</h3><p class="caption" ${showCaffeine ? '' : 'hidden'}>Supplement caffeine · ${total(taken(d),'caffeine')} mg · ≈ ${bedtimeAmount>0&&bedtimeAmount<.1?'&lt;0.1':bedtimeAmount.toFixed(1)} mg at bedtime · ${half} h model · logs only${historical.length?' including yesterday':''}</p>
+        ${units(d)
       .map((x) => doseRow(x, d, k))
       .join('')}${totals(d)}`
         : emptyDay ? '<p class="caption">No entries for this day</p>' : ''
     }
-    <div class="section-title"><h3 class="log-drinks">${icon('water',16)}${r?.other?.length ? "Drinks" : "Water"}${emptyDay ? "" : " · "+ml(waterTotal(r?.water||[])+waterTotal(r?.other||[]))}</h3><button class="text" data-add-past="${k}">Add drink</button></div>${logs || ''}
-    <p class="caption">${[Object.keys(r?.meals||{}).length?'Meal water · '+ml(foodTotal(Object.values(r.meals))):'',r?.energy?'Energy '+r.energy+'/5':'',sleepLabels[r?.sleep]].filter(Boolean).join(' · ')}</p>
-    <details><summary>Daily trends</summary><table class="trend-grid"><thead><tr><th>Day</th><th>Water</th><th>Meal water</th><th>Caffeine</th></tr></thead><tbody>${week
-      .map(t=>{
-        const id=dayKey(t),plan=state.days[id],entry=state.hdays[id],meals=Object.values(entry?.meals||{});
-        return `<tr><td>${shortDate(t)}</td><td>${entry?.water?.length?ml(waterTotal(entry.water)):'–'}</td><td>${meals.length?ml(foodTotal(meals))+(meals.some(x=>x.unknown)?'*':''):'–'}</td><td>${plan?total(taken(plan),'caffeine')+' mg':'–'}</td></tr>`;
-      }).join('')}</tbody></table><p class="caption">Plain water and meal moisture · * Partial</p></details>`;
+    <div class="section-title"><h3 class="log-drinks">${icon('water',16)}${r?.other?.length ? "Drinks" : "Water"}${logs ? " · "+ml(waterTotal(r?.water||[])+waterTotal(r?.other||[])) : emptyDay?"":" · No drinks logged"}</h3><button class="text" data-add-past="${k}">Add drink</button></div>${logs || ''}
+    <p class="caption">${[Object.keys(r?.meals||{}).length?'Meal water · '+volume(foodTotal(mealLogs),mealLogs.some(m=>m.unknown))+(mealLogs.some(m=>m.unknown)?' · partial':''):'',r?.energy?'Energy '+r.energy+'/5':'',sleepLabels[r?.sleep]].filter(Boolean).join(' · ')}</p>
+    <details id="week-trends" ${trendsOpen?'open':''}><summary>Daily trends</summary>
+    <table class="trend-grid"><thead><tr><th>Day</th><th>Water</th><th>Meal water</th><th>Caffeine</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${shortDate(x.date)}</td><td>${volume(x.water)}</td><td>${volume(x.moisture,x.partial)}</td><td>${x.doses.length?total(x.doses,'caffeine')+' mg':'—'}</td></tr>`).join('')}</tbody></table>
+    <p class="caption">≥ Partial meal water · — No log. Dose progress counts scheduled doses. Additional doses appear in intake totals.</p>
+    ${rows.map(x=>{
+      const amounts=ids.filter(id=>total(x.doses,id)>0).map(id=>supplements[id].name+' '+quantity(total(x.doses,id),id));
+      const notes=[x.summary?x.summary.done+'/'+x.summary.count+' scheduled · '+x.extras+' additional':'No plan',
+        x.energy?'Energy '+x.energy+'/5':'',x.sleep,x.other!=null?volume(x.other)+' other drinks':'',...amounts].filter(Boolean);
+      if(notes.length===1&&!x.summary&&x.water==null&&x.moisture==null)return '';
+      return `<p class="caption"><b>${shortDate(x.date)}</b> · ${notes.join(' · ')}</p>`;
+    }).join('')}
+    <button class="text" id="week-export">Export week CSV</button></details>`;
+  $('week-export').onclick=()=>csv('history-'+cleanDate(end),[
+    ['Date','Routine','Scheduled doses','Scheduled logged','Additional logs','Plain water ml','Other beverages ml','Meal water ml','Partial meal','Energy /5','Sleep',...ids.map(id=>supplements[id].name+' ('+supplements[id].unit+')')],
+    ...rows.map(x=>[cleanDate(x.date),x.plan?planId(x.plan):null,x.summary?.count,x.summary?.done,x.plan?x.extras:null,
+      x.water,x.other,x.moisture,x.moisture!=null?x.partial:null,x.energy,x.sleep,...ids.map(id=>x.doses.length?total(x.doses,id):null)])
+  ]);
 }
 const canVibrate = typeof navigator.vibrate === 'function';
 const feedbackKey = 'lorenzo-log-haptics';
@@ -877,7 +929,7 @@ function settingsUI() {
     <div class="segment">${['dark', 'light', 'system'].map((theme) => `<button data-theme-choice="${theme}">${theme[0].toUpperCase() + theme.slice(1)}</button>`).join('')}</div>
     ${canVibrate ? '<label class="option"><input id="log-haptics" type="checkbox">Vibrate when logging</label>' : ''}
     </div><div class="surface group preferences">
-    ${notificationSettings}</div><div class="section-title"><h2 class="pref-title">${icon("clock",19)}Routine defaults</h2></div><div class="surface group"><details><summary>Supplement times</summary><div class="fields">${Object.entries(
+    ${notificationSettings}</div><div class="section-title"><h2 class="pref-title">${icon("clock",19)}<span id="routine-default-title">Routine defaults</span></h2></div><div class="surface group"><p class="caption" id="trip-default-note" hidden>Vacation times and training stay separate. Bottle size and food portions apply to every day.</p><details><summary>Supplement times</summary><div class="fields">${Object.entries(
       {
         breakfast: 'Morning stack',
         morning: 'Morning focus',
@@ -889,7 +941,7 @@ function settingsUI() {
       .join('')}</div>
       <label class="option"><input type="checkbox" data-pref="evening">Evening L-theanine</label>
       <label class="option"><input type="checkbox" data-pref="early">Early Sunday tyrosine</label>
-      <p class="caption">Local time · ${Intl.DateTimeFormat().resolvedOptions().timeZone}</p>
+      <p class="caption">Local time · <span id="zone-name">${escape(zoneName)}</span></p>
     </details>${preferences()}
     <details><summary>Inventory & refills</summary><p class="caption">Enter remaining stock. Logging a dose updates the balance and refill date.</p><div id="stock"></div></details>
     </div>
@@ -900,7 +952,7 @@ function settingsUI() {
     <div class="section-title"><h2 class="pref-title">${icon("bookmark",19)}Your data</h2></div><div class="surface group"><p class="caption device-note">Logs are stored on this device.</p>
     <button class="agenda" data-action="export"><span>Export local backup</span>${icon('next', 16)}</button>
     <button class="agenda" data-action="import"><span>Restore backup</span>${icon('next', 16)}</button><input hidden type="file" accept=".json,application/json" id="restore">
-    <p id="offline" class="caption"></p></div>`;
+    <p id="offline" class="caption"></p><p class="caption">Build ${escape(new URL(import.meta.url).searchParams.get("v")||"local")}</p></div>`;
 }
 settingsUI();
 if (canVibrate) {
@@ -913,17 +965,25 @@ if (canVibrate) {
 const phone = setupPhone((choices) => reminderPlan(state, day, water, choices, session.date), toast, () => !conflict && !locked && $('save-warning').hidden);
 
 function controls() {
+  const base=routineDefaults(state,day.vacation);
+  $('routine-default-title').textContent=day.vacation?'Vacation defaults':'Routine defaults';
+  $('trip-default-note').hidden=!day.vacation;
   for (const input of all('[data-pref]')) {
     const v = prefs[input.dataset.pref];
     if (input.type === 'checkbox') input.checked = v;
     else input.value = v;
   }
   for (const input of all('[data-hpref]')) {
-    const v = h[input.dataset.hpref];
+    const v = base[input.dataset.hpref];
     if (input.type === 'checkbox') input.checked = v;
     else input.value = input.type === 'time' ? isoTime(v) : v;
   }
-  for (const input of all('[data-slot]')) input.value = isoTime(prefs.times[input.dataset.slot]);
+  for (const input of all('[data-slot]')) {
+    const name=input.dataset.slot;
+    const focus=['morning','midday'].includes(name);
+    input.closest('label').hidden=day.vacation&&focus;
+    input.value=isoTime(focus?prefs.times[name]:name==='breakfast'?base.breakfastDose:base.evening);
+  }
   for (const button of all('[data-theme-choice]'))
     button.setAttribute('aria-pressed', options.theme === button.dataset.themeChoice);
   $('review').innerHTML = review(options.medicine);
@@ -949,12 +1009,20 @@ function draw() {
     $('school-kit').hidden = day.vacation;
     $('trip-kit').hidden = !day.vacation;
     if (day.vacation) {
-      const trip = stats(day);
-      $('trip-kit').innerHTML = `<div class="trip-progress"><div>${icon('bag',20)}Today’s kit</div><b>${trip.done} of ${trip.count} logged</b><span><i style="width:${trip.percent || 0}%"></i></span></div>`+schedule(day).map((group) => {
-        const rows = group.doses.filter((x) => x.id !== 'k2').map((x) => doseRow(x));
-        return `<div class="section-title"><h2>${group.title}</h2><time>${time(group.minute)}</time></div>
-          <div class="surface group">${rows.join('')}</div>`;
-      }).join('');
+      // Travel is an overlay. Packing must never mark a supplement as taken.
+      const groups=schedule(day).map(g=>({...g,doses:g.doses.filter(x=>x.id!=='k2'&&!day.skip[x.id])}));
+      const upcoming=entries(groups).filter(x=>!day.checks[x.id]);
+      const packed=upcoming.filter(x=>day.packed['trip-'+x.id]).length;
+      const percent=upcoming.length?100*packed/upcoming.length:0;
+      $('trip-kit').innerHTML = `<div class="trip-progress"><div>${icon('bag',20)}Today’s kit</div><b>${upcoming.length?packed+' of '+upcoming.length+' packed':'Nothing to pack'}</b>
+        ${upcoming.length?'<span><i style="width:'+percent+'%"></i></span>':''}</div>
+        <p class="caption">Vacation stays on until you switch it off. Your regular plan resumes that day.</p>`+
+        groups.filter(g=>g.doses.length).map(group=>{
+          const rows=group.doses.map(item=>day.checks[item.id]?doseRow(item):
+            `<label class="option"><input type="checkbox" data-pack="trip-${item.id}" ${day.packed['trip-'+item.id]?'checked':''}>${doseName(item)} · ${doseQty(item)}</label>`);
+          return `<div class="section-title"><h2>${group.title}</h2><time>${time(group.minute)}</time></div>
+            <div class="surface group">${rows.join('')}</div>`;
+        }).join('')+`<button class="text" data-go="timeline" data-filter="pill">Review supplement log</button>`;
     } else {
       renderCarry($('carry'), carryList(), prefs);
       paint();
@@ -1002,6 +1070,7 @@ function go(route, at, filter) {
   }
   if (route === 'timeline' && !resume) focusDay(filter ?? (at === undefined ? timelineFilter : 'all'));
   const changedPage = active !== route;
+  if(changedPage)lastDoseTap=undefined;
   active = route;
   document.body.dataset.page = active;
   for (const page of pages) $(page).hidden = active !== page;
@@ -1013,6 +1082,15 @@ function go(route, at, filter) {
   draw();
   $('viewport').scrollTo(0, resume ? timelinePosition.scroll : 0);
   if (route === 'timeline' && at !== undefined) jump(at);
+  if (changedPage || oldPanel!==panel) {
+    if(!$('toast').querySelector('button')) $('toast').replaceChildren();
+    const heading=(active==='nutrition'?$('nutrition'):$('mast')).querySelector('h1');
+    if(heading) {
+      heading.tabIndex=-1;
+      if(active==='analytics') heading.setAttribute('aria-label','Analytics, '+panels[panel]);
+      heading.focus({preventScroll:true});
+    }
+  }
   if (changedPage) reveal($(active));
   else if(active==='analytics' && oldPanel!==panel)reveal($(panel));
 }
@@ -1058,10 +1136,15 @@ function mark(date, id, value, skip = false, amount, k2) {
   for (const doseId of id === 'd3' ? ['d3', 'k2'] : [id]) {
     d.checks[doseId] = value != null;
     if (value != null) {
-      if (d.actual[doseId] !== value) d.offsets[doseId] = new Date().getTimezoneOffset();
+      if (d.actual[doseId] !== value || d.offsets[doseId]==null) {
+        const instant=parseDate(date);
+        instant.setHours(0,value,0,0);
+        d.offsets[doseId]=instant.getTimezoneOffset();
+        d.zones[doseId]=Intl.DateTimeFormat().resolvedOptions().timeZone;
+      }
       d.actual[doseId] = value;
       d.amounts[doseId] = doseId === 'k2' ? (k2 ?? 100) : (amount ?? base.amount);
-      d.zones[doseId] = Intl.DateTimeFormat().resolvedOptions().timeZone;
+
     } else {
       delete d.actual[doseId];
       delete d.amounts[doseId];
@@ -1080,6 +1163,8 @@ function doseSheet(date, id) {
     item = units(d).find((x) => x.id === id) ?? otherDoses(d).find((x) => x.id === id);
   if (!item) return;
   const unplanned = item.extra || !units(d).some((x) => x.id === id);
+  const initial = entries(plan(planId(d),{...d,times:prefs.times})).find(x=>x.id===id)?.minute;
+  const original = initial!=null&&initial!==item.minute?' · Originally '+time(initial):'';
   const t =
     d.actual?.[id] ??
     (date !== key ? item.minute : d.checks[id] ? Math.min(item.minute, nowMin) : nowMin);
@@ -1095,7 +1180,7 @@ function doseSheet(date, id) {
   }[item.supplement];
   modal(
     doseName(item),
-    `<p>${unplanned ? 'Outside today’s scenario · record only' : doseQty(item) + ' · Planned ' + time(item.minute)}</p><p class="caption">${[item.name !== doseName(item) && item.name, item.note].filter(Boolean).join(' · ')}</p>
+    `<p>${unplanned ? 'Outside today’s scenario · record only' : doseQty(item) + ' · Planned ' + time(item.minute) + original}</p><p class="caption">${[item.name !== doseName(item) && item.name, item.note].filter(Boolean).join(' · ')}</p>
     ${earlier.length ? `<p class="warning">Already logged · ${earlier.map((x) => quantity(x.amount, x.supplement) + ' at ' + time(x.minute)).join(', ')}. Check for a duplicate before logging.</p>` : ''}
     ${!d.checks[id] && date === key && (item.review || item.minute < nowMin) ? `<p class="warning">${item.review || 'The planned time passed.'} Review or skip. No catch-up dose.</p>` : ''}
     ${!unplanned && date === key && !d.checks[id] && !d.skip?.[id] ? `<details><summary>Move or lock dose</summary>${moveForm(id, item.minute, d.moves?.[id])}</details>` : ''}
@@ -1129,7 +1214,7 @@ function addDrink(date, type, ml, at, slot) {
   r[type].sort((a, b) => a.at - b.at);
   return drink;
 }
-let pending;
+let pending,restoreSnapshot;
 function download() {
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(state)], { type: 'application/json' }));
@@ -1143,13 +1228,18 @@ $('restore').onchange = async (e) => {
   e.target.value = '';
   try {
     if (file.size > 6000000) throw Error();
-    pending = decode(await file.text());
+    pending=null;
+    restoreSnapshot=storage.getItem(KEY);
+    const candidate=decode(await file.text());
+    const span=inspectBackup(candidate);
+    pending=candidate;
     modal(
       'Restore local data?',
-      `<p>This replaces this device’s routine and logs with ${Object.keys(pending.days).length} saved days.</p><button class="text" data-action="export">Save current backup first</button><button class="primary" data-action="restore">Restore these records</button>`,
+      `<p>This replaces this device’s routine and logs with ${span}.</p><button class="text" data-action="export">Save current backup first</button><button class="primary" data-action="restore">Restore these records</button>`,
     );
-  } catch {
-    toast('Choose a valid Lorenzo Stack JSON backup.');
+  } catch(error) {
+    pending=null;
+    toast(error.area?error.message:'Choose a valid Lorenzo Stack JSON backup.');
   }
 };
 $('sheet').onsubmit = (e) => {
@@ -1212,6 +1302,8 @@ $('sheet').onsubmit = (e) => {
     $('sheet').close();
     const d = state.days[ds.date];
     const skip = action === 'skip';
+    const undo=captureDoses(d,ds.id==='d3'?['d3','k2']:[ds.id]);
+    const message=skip?(d.checks[ds.id]||d.skip?.[ds.id]?'Entry cleared':'Skipped'):'Entry recorded';
     mark(
       ds.date,
       ds.id,
@@ -1220,11 +1312,12 @@ $('sheet').onsubmit = (e) => {
       +f.amount.value,
       f.k2 ? +f.k2.value : undefined,
     );
+    toast(message,undo);
     return;
   }
   if (form.id === 'activity-form' || form.id === 'training-form') {
     if (!saveRoutine(form, action, state, day, record, nowMin)) return;
-    restoring = action === 'resetDay';
+    restoring = action === 'resetDay' || action === 'resetVacation';
     if (restoring) undoPlan = null;
   }
   if (form.id === 'move-form') {
@@ -1295,6 +1388,9 @@ function meal(id) {
     draw();
   });
 }
+// Clicking Log rerenders the same location as Undo. Ignore an accidental
+// second tap on that replacement. The explicit toast undo stays available.
+let lastDoseTap;
 function refreshClock() {
   if (dayKey(localDay(state, new Date()).date) !== key) {
     tick();
@@ -1372,11 +1468,13 @@ document.addEventListener('click', (event) => {
     return;
   }
   if (a.check || a.dose) {
-    $('toast').replaceChildren();
     const date = button.closest('[data-date]').dataset.date;
     const d = state.days[date],
       id = a.check || a.dose;
     if (a.dose || date !== key) return doseSheet(date, id);
+    const tap=performance.now();
+    if(lastDoseTap?.date===date&&lastDoseTap.id===id&&tap-lastDoseTap.at<410)return;
+    $('toast').replaceChildren();
     const done = d.checks[id];
     const current = units(d).find((x) => x.id === id);
     if (!current) return;
@@ -1384,6 +1482,7 @@ document.addEventListener('click', (event) => {
       return doseSheet(date, id);
     if (!done && taken(d).some((x) => x.supplement === current.supplement)) return doseSheet(date, id);
     const undo = captureDoses(d, id === 'd3' ? ['d3','k2'] : [id]);
+    lastDoseTap={date,id,at:tap};
     mark(date, id, done ? null : nowMin);
     toast(done ? 'Entry removed' : `Logged at ${time(nowMin)}`, undo);
     return;
@@ -1508,7 +1607,10 @@ document.addEventListener('click', (event) => {
       break;
     case 'restore':
       try {
-        storage.setItem(KEY, JSON.stringify(pending));
+        if(!pending||conflict||storage.getItem(KEY)!==restoreSnapshot){
+          toast('Records changed. Reopen the backup to continue.');break;
+        }
+        restoreChecked(storage,KEY,restoreSnapshot,pending);
         location.reload();
       } catch {
         toast('Could not save backup');
@@ -1550,7 +1652,10 @@ document.addEventListener('change', (event) => {
   if (a.pack) {
     day.packed[a.pack] = el.checked;
     save();
-    renderPack();
+    if(day.vacation){
+      draw();
+      $('trip-kit').querySelector('[data-pack="'+a.pack+'"]')?.focus({preventScroll:true});
+    }else renderPack();
     return;
   }
   if (a.meal) return meal(a.meal);
@@ -1562,8 +1667,12 @@ document.addEventListener('change', (event) => {
     else toast('Check the allowed range.');
   } else if (a.slot) {
     if (el.value) {
-      prefs.times[a.slot] = parseTime(el.value);
-      if (a.slot === 'breakfast') prefs.fixedBreakfast = true;
+      if(day.vacation) {
+        (options.trip??={})[a.slot==='breakfast'?'breakfastDose':'evening']=parseTime(el.value);
+      } else {
+        prefs.times[a.slot] = parseTime(el.value);
+        if (a.slot === 'breakfast') prefs.fixedBreakfast = true;
+      }
       if (a.slot === 'evening' && day.routine) delete day.routine.evening;
     } else controls();
   } else if (a.hpref) {
@@ -1584,12 +1693,22 @@ document.addEventListener('change', (event) => {
       controls();
       return;
     }
-    const updated = hydrationPrefs({ ...h, [a.hpref]: value });
-    if (nightEnd(updated.bed, updated.wake) - updated.wake < 120) {
-      toast('Set bedtime at least two hours after wake time.');
+    const trip=day.vacation && tripSetting(a.hpref);
+    const base=trip?routineDefaults(state,true):h;
+    const updated = hydrationPrefs({ ...base, [a.hpref]: value });
+    const hours=nightEnd(updated.bed, updated.wake) - updated.wake;
+    if (hours < 120 || (trip && hours>1320)) {
+      toast('Use a waking window of 2 to 22 hours.');
       controls();
       return;
     }
+    if (trip) {
+      const profile=options.trip??={};
+      profile[a.hpref]=updated[a.hpref];
+      if(a.hpref==='bed')profile.evening=(value-base.bed+base.evening+1440)%1440;
+      if(a.hpref==='breakfast')delete profile.breakfastDose;
+      if(a.hpref==='dinnerGym')profile.fixedDinner=true;
+    } else {
     if (a.hpref === 'bed' && value !== h.bed)
       prefs.times.evening =
         (prefs.times.evening + nightEnd(value, h.wake) - nightEnd(h.bed, h.wake) + 1440) % 1440;
@@ -1597,13 +1716,14 @@ document.addEventListener('change', (event) => {
       prefs.fixedBreakfast = false;
       prefs.times.breakfast = value;
     }
-    if (a.hpref === 'dinnerGym') h.fixedDinner = true;
+    if (a.hpref === 'dinnerGym') updated.fixedDinner = true;
+    Object.assign(h, updated);
+    }
     if (day.routine) {
       delete day.routine[a.hpref];
       if ((a.hpref === 'dinnerGym' && water.gym) || (a.hpref === 'dinnerRest' && !water.gym))
         delete day.routine.dinner;
     }
-    Object.assign(h, updated);
     if (['activity', 'weekdayStart', 'sundayStart', 'duration', 'extra'].includes(a.hpref))
       delete day.activityToday;
   } else if (el.id === 'medication') options.medicine = el.value;
@@ -1630,7 +1750,8 @@ function tick() {
   now = new Date();
   session = localDay(state, now);
   nowMin = session.minute;
-  const changedZone = zone !== now.getTimezoneOffset();
+  const changedZone = zone !== now.getTimezoneOffset() || zoneName!==Intl.DateTimeFormat().resolvedOptions().timeZone;
+  if(changedZone){zoneName=Intl.DateTimeFormat().resolvedOptions().timeZone;$('zone-name').textContent=zoneName;}
   zone = now.getTimezoneOffset();
   if (dayKey(session.date) !== key) {
     key = dayKey(session.date);
@@ -1747,7 +1868,7 @@ if ('serviceWorker' in navigator) {
     history.replaceState(null, '', '/');
   }
   navigator.serviceWorker
-    .register('./sw.js?v=17', { updateViaCache: 'none' })
+    .register('./sw.js?v=18', { updateViaCache: 'none' })
     .then(() => {
       navigator.serviceWorker.ready.then(() => ($('offline').textContent = 'Offline access ready'));
     })
@@ -1781,10 +1902,10 @@ function stockSummary() {
           sum + (parseDate(date) >= parseDate(saved.from) ? stockUse(taken(d), id) : 0),
         0,
       );
-      value = Math.max(0, saved.amount - used);
+      value = Math.max(0, +((saved.amount - used).toFixed(6)));
       let balance = value;
       for (let i = 0; i < 120; i++) {
-        const date = shift(now, i);
+        const date = shift(session.date, i);
         const expected =
           i === 0
             ? forecast(day, nowMin).filter((x) => !day.checks[x.id])
@@ -1795,7 +1916,8 @@ function stockSummary() {
           break;
         }
       }
-      if (day.vacation && !entries(schedule(day)).some((item) => item.supplement === id))
+      if (value===0) estimate='Out of stock';
+      else if (day.vacation && !entries(schedule(day)).some((item) => item.supplement === id))
         estimate = 'Paused on vacation';
       else if (!estimate) estimate = id === 'tyrosine' ? 'As scheduled manually' : 'Covers 120 days';
     }

@@ -1,4 +1,4 @@
-import { loggedMinute, applyDay, adaptWater, doseSchedule, nightEnd } from './adaptive.js?v=17';
+import { loggedMinute, applyDay, adaptWater, doseSchedule, nightEnd } from './adaptive.js?v=18';
 import { load, openDay, exposure } from './model.js?v=7e';
 import {
   dayKey,
@@ -10,7 +10,7 @@ import {
   clock,
   recommended,
 } from './data.js?v=7e';
-import { hydrationStore, hydrationPrefs } from './hydration-plan.js?v=16';
+import { hydrationStore, hydrationPrefs, cleanTrip, sweatSummary } from './hydration-plan.js?v=18';
 
 export const KEY = 'lorenzo-planner-v3';
 export const shift = (date, n) => new Date(date.getFullYear(), date.getMonth(), date.getDate() + n, 12);
@@ -75,11 +75,12 @@ export function decode(raw) {
     )
       fail();
     if (item.assumed && (!obj(item.assumed) || !Object.values(item.assumed).every(minute))) fail();
-    if (item.routine) {
-      if (!obj(item.routine)) fail();
-      const input = item.routine;
+    for (const key of ['routine','inactiveRoutine']) {
+      if (item[key]==null) continue;
+      if (!obj(item[key])) fail();
+      const input = item[key];
       const clean = hydrationPrefs(input);
-      item.routine = {};
+      const routine = item[key] = {};
       for (const k of [
         'activity',
         'wake',
@@ -93,14 +94,14 @@ export function decode(raw) {
         'heat',
         'bathroom',
       ])
-        if (k in input) item.routine[k] = clean[k];
-      for (const k of ['dinner', 'evening']) if (minute(input[k])) item.routine[k] = input[k];
+        if (k in input) routine[k] = clean[k];
+      for (const k of ['dinner', 'evening']) if (minute(input[k])) routine[k] = input[k];
       for (const [k,v] of Object.entries(input)) {
-        if (/^(lunch|extra[0-9a-z]+)$/.test(k) && minute(v)) item.routine[k]=v;
+        if (/^(lunch|extra[0-9a-z]+)$/.test(k) && minute(v)) routine[k]=v;
       }
       if (['light', 'normal', 'hard'].includes(input.intensity))
-        item.routine.intensity = input.intensity;
-      if (['normal', 'heavy'].includes(input.sweat)) item.routine.sweat = input.sweat;
+        routine.intensity = input.intensity;
+      if (['normal', 'heavy'].includes(input.sweat)) routine.sweat = input.sweat;
     }
     if (item.skip && !obj(item.skip)) fail();
     if (item.activityToday) {
@@ -128,7 +129,8 @@ export function decode(raw) {
       item.training &&
       (!minute(item.training.start) ||
         !minute(item.training.end) ||
-        item.training.end <= item.training.start)
+        item.training.end <= item.training.start ||
+        (item.training.measurements!=null && !sweatSummary(item.training.measurements,item.training.end-item.training.start)))
     )
       fail();
     if (item.sleep !== undefined && !['clear', 'once', 'more'].includes(item.sleep)) fail();
@@ -147,6 +149,10 @@ export function decode(raw) {
     }
   }
   x.h = { ...hydrationPrefs(x.h), fixedDinner: x.h.fixedDinner === true };
+  if (x.options.trip != null) {
+    if(!obj(x.options.trip)) fail();
+    x.options.trip = cleanTrip(x.options.trip);
+  }
   if (nightEnd(x.h.bed, x.h.wake) - x.h.wake < 120) fail();
   const validated = load({ getItem: (key) => (key === 'lorenzo-stack-v2' ? raw : null) }, new Date());
   x.prefs = { ...validated.prefs, times: x.prefs.times, fixedBreakfast: !!x.prefs.fixedBreakfast };

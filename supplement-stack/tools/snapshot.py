@@ -7,18 +7,30 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 
 SITE = "https://lorenzosupplementstack.netlify.app/"
 ROOT = pathlib.Path(__file__).resolve().parents[1]
+SOURCE_NOTICES = re.compile(r"(?:world|norway)-sources\.txt(?:\?v=[A-Za-z0-9_.-]+)?")
 ALLOWED = re.compile(r"(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.(?:js|mjs|webmanifest|html|css|png|svg|webp|ico|woff2?)(?:\?v=[A-Za-z0-9_.-]+)?")
 
 
 def download(path):
-    return subprocess.check_output([
+    command = [
         "curl", "--proto", "=https", "--fail", "--silent", "--show-error",
-        "--max-time", "60", "--retry", "2", "--max-filesize", "10485760",
-        SITE + path,
-    ])
+        "--connect-timeout", "10", "--max-time", "30", "--max-filesize", "10485760",
+    ]
+    url = SITE + path
+    try:
+        return subprocess.check_output(command + ["--retry", "1", url])
+    except subprocess.CalledProcessError as exc:
+        if exc.returncode != 28:  # Only retry a timeout on a fresh cache key.
+            raise
+        separator = "&" if "?" in path else "?"
+        fresh = f"{url}{separator}backup={time.time_ns()}"
+        return subprocess.check_output(command + [
+            "--http1.1", "--header", "Cache-Control: no-cache", "--retry", "1", fresh,
+        ])
 
 
 def manifest(worker):
@@ -30,8 +42,8 @@ def manifest(worker):
         raise ValueError("Unexpectedly large file list")
     mapping = {}
     for path in paths:
-        if path and not ALLOWED.fullmatch(path):
-            raise ValueError("Unexpected asset in the service worker file list")
+        if path and not (ALLOWED.fullmatch(path) or SOURCE_NOTICES.fullmatch(path)):
+            raise ValueError(f"Unexpected asset in the service worker file list: {path[:100]!r}")
         name = path.partition("?")[0] or "index.html"
         if name in mapping or name == "sw.js":
             raise ValueError("Duplicate asset")

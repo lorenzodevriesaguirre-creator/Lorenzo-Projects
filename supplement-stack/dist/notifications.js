@@ -58,8 +58,16 @@ export function setupPhone(plan, notify, canSync = () => true) {
   }
   paint();
   const prefs = () => ({ on: true, pills: $('ping-pills').checked, water: $('ping-water').checked });
-  const readSubscription = async () =>
-    (await navigator.serviceWorker.ready).pushManager.getSubscription();
+  async function registration() {
+    let timeout;
+    try {
+      return await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((_,reject)=>timeout=setTimeout(()=>reject(Error('registration')),10000)),
+      ]);
+    } finally { clearTimeout(timeout); }
+  }
+  const readSubscription = async () => (await registration()).pushManager.getSubscription();
   async function request(action, data = {}) {
     const res = await fetch(api, {
       method: 'POST',
@@ -79,7 +87,12 @@ export function setupPhone(plan, notify, canSync = () => true) {
     retry,
     busy = false;
   function sync(force = false) {
-    if (!canSync() || !on() || !capable || needsIcon || busy) return sequence;
+    if(!on()||!capable||needsIcon||busy)return sequence;
+    if(!canSync()){
+      last='';
+      status('Paused','Changes are temporary. Save or reload to sync your reminders.');
+      return sequence;
+    }
     if (navigator.onLine === false) {
       last = '';
       clearTimeout(retry);
@@ -101,16 +114,20 @@ export function setupPhone(plan, notify, canSync = () => true) {
         const sub = await readSubscription();
         if (!sub) throw Error('permission');
         await request('sync', { ...snapshot, subscription: sub, rev });
-        if (rev === revision && navigator.onLine !== false) status('On', 'Synced. Logged and skipped items stay quiet.');
+        if(rev===revision && !canSync()){
+          last='';
+          status('Paused','Temporary changes have not synced.');
+        }else if (rev === revision && navigator.onLine !== false) status('On', 'Synced. Logged and skipped items stay quiet.');
       })
       .catch((error) => {
         if (rev !== revision) return;
         last = '';
         if (error.message === 'permission') {
           choices.on = false;
-          localStorage.setItem(prefKey, JSON.stringify(choices));
+          try { localStorage.setItem(prefKey, JSON.stringify(choices)); } catch {}
           paint();
-          status('Off', 'Check notification access in Settings, then enable again.');
+          if(Notification.permission!=='denied')
+            status('Off','No active subscription. Enable notifications again.');
         } else if (navigator.onLine === false) {
           status('Offline', 'Reconnect to sync your changes.');
         } else {
@@ -146,7 +163,7 @@ export function setupPhone(plan, notify, canSync = () => true) {
       const key = Uint8Array.from(atob(publicKey.replaceAll('-', '+').replaceAll('_', '/') + '='), (c) =>
         c.charCodeAt(0),
       );
-      const reg = await navigator.serviceWorker.ready;
+      const reg = await registration();
       let sub = await reg.pushManager.getSubscription();
       if (sub && new Uint8Array(sub.options.applicationServerKey).join() !== key.join()) {
         await sub.unsubscribe();
@@ -169,11 +186,17 @@ export function setupPhone(plan, notify, canSync = () => true) {
       const selected = prefs();
       if (!selected.water && !selected.pills) {
         $(id).checked = true;
-        status('On', 'Use Turn off notifications to silence both.');
+        status(last?'On':'Retry', 'Use Turn off notifications to silence both.');
+        return;
+      }
+      try {
+        localStorage.setItem(prefKey, JSON.stringify(selected));
+      } catch {
+        paint();
+        status('Retry', 'Could not save this change. The prior reminders still apply.');
         return;
       }
       choices = selected;
-      localStorage.setItem(prefKey, JSON.stringify(choices));
       sync();
     };
   $('stop-push').onclick = async () => {

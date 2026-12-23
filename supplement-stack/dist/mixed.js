@@ -1,4 +1,4 @@
-import {identity} from './identities.js?v=17';
+import {identity} from './identities.js?v=18';
 
 // A recipe estimate, not a product identity. Portion priors are in grams.
 // Each number refers to an existing USDA SR or FNDDS row, never a model ID.

@@ -1,6 +1,6 @@
 import { bLabel } from './data.js?v=7e';
-import { taken } from './store.js?v=17';
-import { nutritionSum } from './meals.js?v=17';
+import { taken } from './store.js?v=18';
+import { nutritionSum,needsConversion,niacinFor } from './meals.js?v=18';
 
 // US tables use the boundaries 14–18, 19–30 and 31–50. A pair is male / female.
 const base = {
@@ -262,9 +262,8 @@ export function coverage(items, supps, profile, mode = 'personal', foodOnly = fa
   return Object.entries(nutrients).map(([id, [label, unit, dv]]) => {
     let { value: food, partial } = nutritionSum(items, id);
     if (id === 'b3' && food != null) {
-      const trp = nutritionSum(items, 'trp');
-      food += ((trp.value ?? 0) * 1000) / 60;
-      partial ||= trp.partial;
+      food=items.reduce((sum,x)=>sum+(niacinFor(x)??0),0);
+      partial ||= items.some(x=>needsConversion(x)&&!Number.isFinite(x.values?.trp));
     }
     if (id === 'k' && items.some((x) => x.code)) partial = true; // SR reports K1
     if (food == null) partial = true;
@@ -277,8 +276,9 @@ export function coverage(items, supps, profile, mode = 'personal', foodOnly = fa
       scope = 'Total intake',
       limitUnit = unit;
     if (id === 'a') {
-      basis = nutritionSum(items, 'retinol').value;
-      scope = 'Preformed retinol in food only';
+      const retinol=nutritionSum(items,'retinol');
+      basis=retinol.value;
+      scope='Preformed retinol in food only'+(basis==null?' · Not reported':retinol.partial?' · Partial data':'');
       limitUnit = 'µg';
     }
     if (id === 'mg' || (id === 'e' && !ref.eu) || id === 'b3') {

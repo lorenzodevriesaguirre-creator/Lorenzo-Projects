@@ -1,0 +1,28 @@
+Matvaretabellen 2026. Norwegian Food Safety Authority.
+https://www.matvaretabellen.no
+Attribution link
+<a href="https://www.matvaretabellen.no">Matvaretabellen 2026</a>. Norwegian Food Safety Authority.
+
+The Norwegian Food Composition Table is licensed under Creative Commons Attribution 4.0 International.
+https://creativecommons.org/licenses/by/4.0/
+https://www.matvaretabellen.no/en/api/
+
+English and Norwegian Bokmål food data, English nutrients and source methods
+https://www.matvaretabellen.no/api/en/foods.json
+https://www.matvaretabellen.no/api/nb/foods.json
+https://www.matvaretabellen.no/api/en/nutrients.json
+https://www.matvaretabellen.no/api/en/sources.json
+
+Local adaptation by Lorenzo Stack on 23 December 2026
+This snapshot combines English and Norwegian names using the official food codes. It keeps references to the source items and the source method for each quantified field. Search terms and a limited set of alternate word orders are local additions. No endorsement by the publisher is implied.
+
+Per 100 g of edible food
+Weights refer to the edible part and do not imply a serving. The published energy values are retained. Available carbohydrates exclude fibre. Flavoured Skyr records do not stand in for plain Skyr. Items in the supplement group 10.10 are retained for explicit reference only and excluded from automatic food matching and meal searches.
+
+Nutrient conventions
+Vitamin A uses RAE instead of the separate RE column. Retinol is a separate value. Niacin equivalents already include tryptophan. Vitamin E is reported as mg alpha-tocopherol equivalents and its contribution is approximate. The raw total folate field remains separate from dietary folate equivalents. Total sugars and added sugars are distinct. Free sugars are separate. Potassium and vitamin K are distinct. EPA and DHA are converted from grams to milligrams. ALA and linoleic acid remain in grams. Iodine and selenium use micrograms. Numeric zero from a listed natural-zero estimate is marked as an estimate.
+
+Data handling
+The source has 57 published nutrients plus energy. The local reference retains quantified measurements even when a field does not have a compatible daily target. Empty fields and values labelled as missing under source 10 remain unknown. This includes five numeric cells whose source explicitly says the content is unknown. Fields marked 60a, 60b and 60c fall below a method's quantification limit and are excluded from totals. Calculated values and estimates are tracked separately. All preparation details, package quantities and labels should be checked against the food actually consumed.
+
+Two source records report inconsistent lipid amounts. For 05.398 the subtypes exceed total fat, so those subtype values are excluded from daily sums. For 13.066 the reported total is zero with positive subtypes, so the entire lipid group is withheld. The original figures and method identifiers remain available in the detailed source records. No missing amount is inferred by subtracting other fields.

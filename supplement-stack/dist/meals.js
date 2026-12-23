@@ -54,24 +54,49 @@ export function original(id, h) {
 export function plannedMeal(s, d, id) {
   return d.foodPlan?.[id] ?? s.nutrition?.defaults?.[id] ?? original(id, s.h);
 }
+// Serving records have no measured mass. Keep their values per unit and
+// legacy database records per 100 g. Never infer a beverage density.
+export function portionFactor(x){
+  if(!x||x.basisUnit!=null&&!['serving','ml','g'].includes(x.basisUnit))return NaN;
+  const serving=x.basisUnit==='serving';
+  const amount=serving?x.servings:x.basisUnit==='ml'?x.ml:x.grams;
+  return Number.isFinite(amount)&&amount>0?amount/(serving?1:100):NaN;
+}
+export function amountFor(x,key){
+  const value=x?.values?.[key];
+  if(!Number.isFinite(value)||value<0)return null;
+  const amount=value*portionFactor(x);
+  return Number.isFinite(amount)?amount:null;
+}
+export const estimatedField=(x,key)=>!x.manual?.includes(key) && (x.match?.keys?.includes(key)||x.estimated?.includes(key)||false);
+// One mg NE corresponds to 60 mg of dietary tryptophan. National tables
+// that report NE already include that contribution. Keep raw values intact.
+export const needsConversion=x=>!x.niacinEquivalent&&!x.match?.niacinEquivalent&&!x.manual?.includes('b3');
+export function niacinFor(x){
+  const n=amountFor(x,'b3');
+  return n==null?null:n+(needsConversion(x)?(amountFor(x,'trp')??0)*1000/60:0);
+}
 export function nutritionSum(items, key) {
   let known = 0,
     sum = 0;
   for (const item of items) {
-    const v = item.values?.[key];
+    const v = amountFor(item,key);
     if (Number.isFinite(v)) {
-      sum += (v * item.grams) / 100;
+      if(!Number.isFinite(sum+v))return {value:null,partial:true};
+      sum += v;
       known++;
     }
   }
-  return { value: known ? sum : null, partial: known !== items.length || items.some(x=>x.match?.keys?.includes(key) && x.match.partial?.includes(key)) };
+  return { value: known ? sum : null, partial: known !== items.length || items.some(x=>x.partial?.includes?.(key)||x.match?.keys?.includes(key) && x.match.partial?.includes(key)) };
 }
 export function moisture(meal, h) {
   let milk = 0,
     solid = 0,
     unknown = false;
   for (const item of meal.items) {
-    if (item.milk) milk += ((item.ml ?? (item.grams * 240) / 244) * h.milkMoisture) / 100;
+    if(item.match?.partial?.includes?.('water')) unknown=true;
+    if(item.basisUnit){const water=amountFor(item,'water');if(water==null)unknown=true;else solid+=water;}
+    else if (item.milk) milk += ((item.ml ?? (item.grams * 240) / 244) * h.milkMoisture) / 100;
     else if (item.values.water != null) solid += (item.values.water * item.grams) / 100;
     else unknown = true;
   }
@@ -94,7 +119,7 @@ export function mealSchedule(rows, s, d, r, record) {
     const recipe = actual?.recipe ?? plannedMeal(s, d, id);
     if (!recipe && !actual) continue;
     const timeKey = timingKey(id);
-    let at = base?.at ?? d.routine?.[timeKey] ?? s.nutrition?.times?.[id] ?? 750;
+    let at = base?.at ?? d.routine?.[timeKey] ?? (d.vacation?s.options?.trip?.[timeKey]:null) ?? s.nutrition?.times?.[id] ?? 750;
     if (!base && r.bed >= 1440 && at <= r.bed - 1440) at += 1440;
     const water = recipe && !recipe.original ? moisture(recipe, r) : base;
     result.push({
@@ -124,6 +149,17 @@ export function setTiming(s, d, id, at, permanent, gym) {
     return;
   }
   delete d.routine[k];
+  if (d.vacation && s.options) {
+    const trip=s.options.trip??={};
+    if (id==='dinner') {
+      trip[gym?'dinnerGym':'dinnerRest']=at;
+      if(gym) trip.fixedDinner=true;
+    } else {
+      trip[k]=at;
+      if(id==='breakfast') delete trip.breakfastDose;
+    }
+    return;
+  }
   if (id === 'dinner') {
     s.h[gym ? 'dinnerGym' : 'dinnerRest'] = at;
     if (gym) s.h.fixedDinner = true;

@@ -320,3 +320,53 @@ export function identity(item, context='', db) {
   if (!record || !plausible(item.values ?? {},record.values,code)) return null;
   return record;
 }
+
+// Fit an on-device nearest-neighbour index over curated food names.
+// A matching score is not a probability. Allow correction only if every
+// other word is identical and the changed word isn't already a known term.
+let fitted;
+const cleanTerm=t=>t.normalize('NFKD').replace(/[\u0300-\u036f]/g,'').trim().toLowerCase();
+function features(text){
+  const grams=new Set();
+  for(const word of text.split(' ')){
+    const w='^'+word+'$';
+    for(const n of [2,3])for(let i=0;i+n<=w.length;i++)grams.add(w.slice(i,i+n));
+  }
+  return [...grams];
+}
+function fit(){
+  const entries=[], vocab=new Set(),freq=new Map();
+  for(const [phrase,code] of names){
+    if(!/^[a-z ]{5,80}$/.test(phrase))continue;
+    const words=phrase.split(' '),grams=features(phrase);
+    words.forEach(x=>vocab.add(x));
+    entries.push({phrase,code,words,grams});
+    for(const g of grams)freq.set(g,(freq.get(g)||0)+1);
+  }
+  const weight=g=>Math.log((1+entries.length)/(1+(freq.get(g)||0)))+1;
+  const length=grams=>Math.sqrt(grams.reduce((a,g)=>a+weight(g)**2,0));
+  for(const x of entries)x.length=length(x.grams);
+  return {entries,vocab,weight,length};
+}
+function near(a,b){
+  if(a.length<6||b.length<6||Math.abs(a.length-b.length)>1||a[0]!==b[0])return false;
+  if(a.length>b.length)return near(b,a);
+  let i=0;while(i<a.length&&a[i]===b[i])i++;
+  if(a.length!==b.length)return a.slice(i)===b.slice(i+1);
+  return a.slice(i+1)===b.slice(i+1)||(a[i]===b[i+1]&&a[i+1]===b[i]&&a.slice(i+2)===b.slice(i+2));
+}
+export function rankedSpelling(text,minimum=.58){
+  const phrase=cleanTerm(text);
+  if(!/^[a-z ]{6,80}$/.test(phrase)||names.has(phrase))return;
+  const {entries,vocab,weight,length}=fitted??=fit();
+  const words=phrase.split(' '),unknown=words.filter(w=>!vocab.has(w));
+  if(unknown.length!==1||unknown[0].length<6)return;
+  const idx=words.indexOf(unknown[0]),q=new Set(features(phrase)),len=length([...q]),ranked=[];
+  for(const x of entries){
+    if(x.words.length!==words.length||x.words.some((w,i)=>i!==idx&&w!==words[i])||!near(x.words[idx],words[idx]))continue;
+    const score=x.grams.reduce((a,g)=>a+(q.has(g)?weight(g)**2:0),0)/(len*x.length);
+    ranked.push({phrase:x.phrase,code:x.code,score});
+  }
+  ranked.sort((a,b)=>b.score-a.score);
+  if(ranked[0]?.score>=minimum&&!ranked.some(x=>x.code!==ranked[0].code))return ranked[0];
+}
