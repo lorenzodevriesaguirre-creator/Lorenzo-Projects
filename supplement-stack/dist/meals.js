@@ -64,7 +64,7 @@ export function nutritionSum(items, key) {
       known++;
     }
   }
-  return { value: known ? sum : null, partial: known !== items.length };
+  return { value: known ? sum : null, partial: known !== items.length || items.some(x=>x.match?.keys?.includes(key) && x.match.partial?.includes(key)) };
 }
 export function moisture(meal, h) {
   let milk = 0,

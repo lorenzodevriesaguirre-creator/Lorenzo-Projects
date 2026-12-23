@@ -1,4 +1,4 @@
-import { loggedMinute, applyDay, adaptWater, doseSchedule, nightEnd } from './adaptive.js?v=16';
+import { loggedMinute, applyDay, adaptWater, doseSchedule, nightEnd } from './adaptive.js?v=17';
 import { load, openDay, exposure } from './model.js?v=7e';
 import {
   dayKey,

@@ -12,7 +12,7 @@ export const notificationSettings = `<details id="phone">
     <button class="text" id="stop-push">Turn off notifications</button></div>
   </div>
   <p role="status" id="push-message" class="caption"></p>
-  <p class="caption" id="phone-info">Only unlogged items trigger reminders. Times, amounts and categories sync with Netlify. Reopen online after changes or travel.</p>
+  <p class="caption" id="phone-info">Unlogged items only. Times, amounts and categories sync with Netlify. Reopen online after travel.</p>
   <label class="option" id="foreground-option"><input type="checkbox" id="reminders">In-app supplement alerts</label>
 </details>`;
 
@@ -30,6 +30,7 @@ export function setupPhone(plan, notify, canSync = () => true) {
   const on = () => !!choices?.on;
   const status = (label, message) => {
     $('phone-label').textContent = label;
+    $('phone').dataset.state=label.toLowerCase();
     $('push-message').textContent = message;
   };
   function paint() {
@@ -38,19 +39,20 @@ export function setupPhone(plan, notify, canSync = () => true) {
     $('push-actions').hidden = !on();
     $('ping-pills').checked = choices?.pills ?? true;
     $('ping-water').checked = choices?.water ?? true;
-    $('phone-options').hidden = needsIcon || !capable;
-    $('phone-info').hidden = needsIcon || !capable;
+    const blocked=!on() && capable && Notification.permission==='denied';
+    $('phone-options').hidden = needsIcon || !capable || blocked;
+    $('phone-info').hidden = $('phone-options').hidden;
     if (needsIcon)
       status(
         'Set up',
         'In Safari, tap Share → Add to Home Screen. Enable Open as Web App, then open that icon.',
       );
-    else if (!capable) status('Unavailable', 'Use the Home Screen app on iOS 16.4 or later.');
+    else if (!capable) status('Unavailable', ios ? 'Open the Home Screen app to check notification support.' : 'Push notifications are unavailable in this browser.');
     else if (on()) status('Syncing', 'Connecting…');
     else if (Notification.permission === 'denied')
       status(
         'Blocked',
-        'Allow notifications for Supplements in iPhone Settings → Notifications, then retry.',
+        ios ? 'Allow notifications for this app in iPhone Settings → Notifications, then reopen it.' : 'Allow notifications in this site’s browser settings, then reload.',
       );
     else status('Off', '');
   }

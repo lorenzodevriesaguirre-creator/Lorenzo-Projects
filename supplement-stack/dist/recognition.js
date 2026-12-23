@@ -1,11 +1,11 @@
 import {gtin,badPanel} from './label.js?v=13';
-import {matches as findMatches} from './composition.js?v=16';
+import {matches as findMatches} from './composition.js?v=17';
 export {parseLabel} from './label.js?v=13';
-import { food, round } from './meals.js?v=7e';
+import { food, round } from './meals.js?v=17';
 import { pantry } from './pantry.js?v=7e';
 
 import { japaneseFoods } from './japan.js';
-import { japaneseItem } from './meal-review.js?v=16';
+import { japaneseItem } from './meal-review.js?v=17';
 
 // Used only to give manual and on-device searches some portion shortcuts.
 // Cloud estimates never use this parser.
@@ -99,14 +99,9 @@ export function describe(text) {
         title[0].toUpperCase() + title.slice(1),
       );
       if (milk) Object.assign(item, { milk: true, ...(ml ? { ml: amount } : {}) });
-      item.note =
-        (qty && factor !== portion ? 'Written amount' : 'Estimated portion') +
-        ' · ' +
-        (code === '11508'
-          ? 'Baked proxy, check oil'
-          : code === '23574'
-            ? 'Cooked beef proxy'
-            : 'Check food match');
+      item.note = code === '11508' ? 'Baked estimate · oil may vary'
+        : code === '23574' ? 'Cooked beef estimate'
+        : qty && factor !== portion ? 'Written amount' : 'Estimated portion';
       return item;
     })
     .filter((x) => x.grams > 0 && x.grams <= 20000);
@@ -135,7 +130,15 @@ export async function search(text) {
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, 40)
       .map(([code, row]) => food(code, 100, null, row)),
-  ).filter((x,i,a)=>a.findIndex(y=>y.code===x.code)===i);
+  ).filter((x,i,a)=>a.findIndex(y=>y.code===x.code)===i)
+    .sort((a,b)=>priority(a)-priority(b));
+  function priority(x){
+    const name=x.name.toLowerCase();
+    if(query===name || x.code===query)return -2;
+    const different=/\b(meatless|substitute|imitation|fat only|skin only|rendered|shortening|babyfood|infant formula)\b/;
+    if((different.test(name)||/^fat, /.test(name))&&!different.test(query)&&!query.includes("fat"))return 2;
+    return 0;
+  }
 }
 
 const labels = [

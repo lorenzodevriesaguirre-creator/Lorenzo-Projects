@@ -1,11 +1,11 @@
-import { setTiming } from './meals.js?v=7e';
+import { setTiming } from './meals.js?v=17';
 import { time } from './data.js?v=7e';
 import { isoTime, parseTime } from './hydration-ui.js?v=16';
 
-import { nightEnd } from './adaptive.js?v=16';
+import { nightEnd } from './adaptive.js?v=17';
 
 const timing = (key, label, value) =>
-  `<label class="field">${label}<input type="time" name="${key}" required value="${isoTime(value)}"></label>`;
+  `<label class="field">${label}<input type="time" name="${key}" required value="${value==null?'':isoTime(value)}" ></label>`;
 const select = (name, label, choices, current) =>
   `<label class="field">${label}<select name="${name}">${Object.entries(choices)
     .map(
@@ -30,35 +30,36 @@ export function routineEditor(modal, s, d, p, record, now, undo) {
  ${timing('wake', 'Wake up', r.wake)}${timing('bed', 'Bedtime', r.bed)}
  ${timing('breakfast', 'Breakfast', current.breakfast)}${timing('lunch','Lunch',current.lunch ?? s.nutrition?.times?.lunch ?? 750)}
  ${p.mealRows.filter(m=>/^extra[0-9a-z]+$/.test(m.id)).map((m,i)=>timing(m.id,'Extra meal '+(i+1),current[m.id]??s.nutrition?.times?.[m.id]??m.at)).join('')}
- ${timing('kiwiTime', 'Kiwi / snack', current.kiwiTime)}
+ ${timing('kiwiTime', 'Afternoon snack', current.kiwiTime)}
  ${timing('dinner', 'Dinner', current.dinner ?? r.dinnerGym)}${timing('evening', 'Evening stack', r.evening)}
+ <p class="caption" id="routine-note" aria-live="polite"></p>
  </div>
  <label class="option"><input type="checkbox" name="mode" value="${mode}" ${r.gym ? 'checked' : ''}>Gym today</label>
- <div id="gym-fields"><div class="fields">${timing('start', 'Gym start', r.start)}${volume('duration', 'Minutes', r.duration, 360, 15)}</div>
+ <div id="gym-fields"><div class="fields">${timing('start', 'Gym start', r.start)}${volume('duration', 'Duration (min)', r.duration, 360, 15)}</div>
  <p class="caption" id="gym-note"></p>
  <details><summary>Training conditions</summary><div class="fields">
  ${select('intensity', 'Effort', { light: 'Light', normal: 'Usual', hard: 'Hard' }, r.intensity || 'normal')}
  ${select('sweat', 'Sweating', { normal: 'Usual', heavy: 'Heavy' }, r.sweat || 'normal')}
  ${select('heat', 'Weather', { cool: 'Cool', moderate: 'Moderate', hot: 'Hot / humid' }, r.heat)}
- ${volume('extra', 'Water ± ml', r.extra, 600, -600)}
+ ${volume('extra', 'Water change (ml)', r.extra, 600, -600)}
  </div></details></div>
- <p class="caption" id="routine-note"></p>
+
  <label class="option"><input type="checkbox" name="bathroom" ${r.bathroom ? 'checked' : ''}>Bathroom reminder on Home</label>
  <p role="alert" class="warning" id="routine-error"></p>
  <button class="primary">Apply today</button>
  <details><summary>Defaults &amp; adjustments</summary>
- <p class="caption">Saving gym status overrides weekday defaults.</p>
- <button class="text" name="defaults">Save as default</button>
- <button class="text" name="resetDay" formnovalidate>Restore defaults</button>
- <p class="caption">Keeps logs, skips and locked times.</p>
+ <p class="caption">Gym changes override the weekly schedule.</p>
+ <button class="text" name="defaults">Save for future days</button>
+ <button class="text" name="resetDay" formnovalidate>Reset today</button>
+ <p class="caption">Reset keeps logs, skips and locked times.</p>
  ${undo ? '<button class="text" type="button" data-action="undo-plan">Undo last adjustment</button>' : ''}</details>
  </form>
  ${
    r.gym || gym
      ? `<form id="training-form" data-mode="${mode}"><h3>Training log</h3>
- <div class="fields">${timing('begin', 'Actual start', gym?.start ?? Math.max(0, Math.min(now - 1, r.start)))}${timing('end', 'Actual finish', gym?.end ?? now)}</div>
+ <div class="fields">${timing('begin', 'Actual start', gym?.start ?? (r.start < now ? r.start : null))}${timing('end', 'Actual finish', gym?.end ?? now)}</div>
  <button class="text">${gym ? 'Update session' : 'Mark completed'}</button>
- ${gym ? '<button name="remove" class="text" formnovalidate>Delete log</button>' : '<button name="cancel" class="text" formnovalidate>Cancel session</button>'}
+ ${gym ? '<button name="remove" class="text" formnovalidate>Delete session log</button>' : '<button name="cancel" class="text" formnovalidate>Cancel today’s session</button>'}
  <p class="warning" role="alert"></p></form>`
      : ''
  }`,
@@ -70,13 +71,22 @@ export function routineEditor(modal, s, d, p, record, now, undo) {
   function preview() {
     const exercise = f.mode.checked;
     const bed = nightEnd(parseTime(f.bed.value), parseTime(f.wake.value));
-    const end = parseTime(f.start.value) + Number(f.duration.value);
-    document.getElementById('gym-fields').hidden = !exercise;
+    const end = f.start.value ? parseTime(f.start.value) + Number(f.duration.value) : 0;
+    const gymFields=document.getElementById('gym-fields');
+    gymFields.hidden = !exercise;
+    for (const el of gymFields.querySelectorAll('input,select')) el.disabled=!exercise;
+    const training=document.getElementById('training-form');
+    if(training) training.hidden=!exercise&&!gym;
+    if(!form.checkValidity()){
+      document.getElementById('gym-note').textContent='';
+      document.getElementById('routine-note').textContent='';
+      return;
+    }
     document.getElementById('gym-note').textContent =
       'Ends ' +
       time(end) +
       (end >= 1440 ? ' tomorrow' : '') +
-      (end >= bed - 120 ? ' · Allow for recovery even near bedtime.' : '');
+      (end >= bed - 120 ? ' · Near bedtime' : '');
     if (!edited.has('evening') && current.evening == null && f.adaptive.checked)
       f.evening.value = isoTime((r.evening + bed - r.bed + 1440) % 1440);
     if (!edited.has('dinner') && current.dinner == null) {
@@ -92,16 +102,16 @@ export function routineEditor(modal, s, d, p, record, now, undo) {
       );
     }
     document.getElementById('routine-note').textContent =
-      'Taper starts at ' +
+      'Taper · ' +
       time(bed - 120) +
-      (bed >= 1440 ? ' · Sleep after midnight' : '') +
-      '. Logged times stay in your history.';
+      (bed >= 1440 ? ' · Next-day bedtime' : '');
   }
   form.oninput = form.onchange = (e) => {
     edited.add(e.target.name);
     if (e.target === f.mode && !edited.has('start'))
       f.start.value = isoTime(f.mode.value === 'sunday' ? current.sundayStart : current.weekdayStart);
-    if (form.checkValidity()) preview();
+    form.querySelector('.warning').textContent='';
+    preview();
   };
   preview();
 }
@@ -109,7 +119,9 @@ export function routineEditor(modal, s, d, p, record, now, undo) {
 export function saveRoutine(form, action, s, d, record, now) {
   const f = form.elements;
   const fail = (text) => {
-    form.querySelector('.warning').textContent = text;
+    const alert=form.querySelector('.warning');
+    alert.textContent = text;
+    alert.scrollIntoView({block:'nearest'});
     return false;
   };
   if (form.id === 'training-form') {
@@ -145,7 +157,7 @@ export function saveRoutine(form, action, s, d, record, now) {
   const activity = f.mode.checked ? f.mode.value : 'rest';
   for (const key of form.edited) {
     const el = f[key];
-    if (key === 'adaptive') continue;
+    if (key === 'adaptive' || el.disabled) continue;
     const name =
       key === 'start'
         ? activity === 'sunday'
@@ -203,7 +215,7 @@ export function moveForm(id, at, entry, ml) {
   return `<form id="move-form" data-id="${id}" data-kind="${water ? 'waterMoves' : 'moves'}">
  <div class="fields">${timing('when', water ? 'Suggested time' : 'Planned time', at)}${water ? volume('ml', 'Water (ml)', ml, 5000, 1) : ''}</div>
  <label class="option"><input type="checkbox" name="fixed" ${entry?.locked ? 'checked' : ''}>Lock this time</label>
- <button class="text">Save suggestion</button>
+ <button class="text">Save timing</button>
  ${water ? `<button name="skip" class="text">${entry?.skipped ? 'Unskip' : 'Skip'}</button>` : ''}
  ${entry ? '<button class="text" name="clear" formnovalidate>Use automatic timing</button>' : ''}</form>`;
 }

@@ -1,4 +1,4 @@
-import { mealSchedule } from './meals.js?v=7e';
+import { mealSchedule } from './meals.js?v=17';
 import { plan, planId, entries, TIMES, dayKey, clock, time } from './data.js?v=7e';
 import { buildHydration, defaults, foodTotal, waterTotal } from './hydration-plan.js?v=16';
 import { exposure } from './model.js?v=7e';

@@ -145,7 +145,7 @@ function chart({ curves, max, unit, title, width, compact, now, band, doses }) {
     h = compact ? (w>520?215:172) : 230,
     left = 45,
     right = 14,
-    bottom = h - 24,
+    bottom = h - 27,
     top = 22;
   const dx = w - left - right;
   const x = (t) => left + (dx * (t - START)) / (BED - START);
@@ -156,16 +156,15 @@ function chart({ curves, max, unit, title, width, compact, now, band, doses }) {
         `<line x1="${left}" x2="${w - right}" y1="${y(max * r)}" y2="${y(max * r)}" stroke="var(--line)"/><text x="${left - 5}" y="${y(max * r) + 3}" text-anchor="end">${Number((max * r).toFixed(2))}</text>`,
     )
     .join('');
-  const divisions = Math.max(1, Math.min(6, Math.floor(dx/(BED>=1440?102:79))));
-  const ticks = Array.from({ length: divisions + 1 }, (_, i) => {
-    const t =
-      i === 0
-        ? START
-        : i === divisions
-          ? BED
-          : Math.round(START + ((BED - START) * i) / divisions);
-    return [t, time(t).replace(':00', '')];
-  });
+  // Label whole hours, reserving room for the true start and end on narrow phones.
+  const interior = [];
+  const span = BED - START;
+  const space = span > 1440 ? 84 : 61;
+  const step = [30,60,120,180,240,360,480,720,1440].find(n => n * dx / span >= space) || 1440;
+  const margin = (BED>=1440 ? 110 : 79) * span / dx;
+  for(let t=Math.ceil((START+margin)/step)*step;t<=BED-margin;t+=step)interior.push(t);
+  if(!interior.length && dx>(BED>=1440 ? 196 : 162) && span>30)interior.push(Math.round((START+BED)/2));
+  const ticks=[START,...interior,BED].map(t=>[t,time(t).replace(':00','')]);
   const labels = ticks
     .map(
       ([t, label], i) =>
@@ -179,7 +178,7 @@ function chart({ curves, max, unit, title, width, compact, now, band, doses }) {
     .filter((line) => line.points.length > 1)
     .map(
       ({ id, points, kind, compare }) =>
-        `<path data-series="${id}" data-kind="${kind}" stroke="${seriesColor(id)}" stroke-width="${compare ? 1.4 : 2.1}" opacity="${compare ? 0.56 : 1}" ${compare ? 'stroke-dasharray="9 3 1 3" data-comparison="true"' : kind === 'reference' ? 'stroke-dasharray="5 4"' : ''} d="${poly(points, x, y)}"/>`,
+        `<path data-series="${id}" data-kind="${kind}" stroke="${seriesColor(id)}" stroke-width="${compare ? 1.65 : 2.1}" opacity="${compare ? 0.76 : 1}" ${compare ? 'stroke-dasharray="9 3 1 3" data-comparison="true"' : kind === 'reference' ? 'stroke-dasharray="5 4"' : ''} d="${poly(points, x, y)}"/>`,
     )
     .join('');
   const dots=curves.filter(l=>l.kind==='reference'&&!l.compare&&l.points.length).map(l=>{
@@ -210,7 +209,8 @@ function chart({ curves, max, unit, title, width, compact, now, band, doses }) {
   ${grid}${labels}${bandPath}${paths}${dots}${peaks}${symbols}
   <line x1="${x(sleepAt)}" x2="${x(sleepAt)}" y1="8" y2="${bottom}" stroke="var(--graph-d3)" stroke-width="2"><title>Bedtime ${time(sleepAt)}</title></line>
   ${now >= START && now <= BED ? `<line x1="${x(now)}" x2="${x(now)}" y1="${top}" y2="${bottom}" stroke="var(--separation)" stroke-width="1.3" stroke-dasharray="2 3"><title>Current time: ${time(now)}</title></line>` : ''}
-  <line data-cursor x1="${left}" x2="${left}" y1="${top}" y2="${bottom}" stroke="var(--ink)" stroke-width="1" opacity=".75"/>
+  <circle data-selected-point data-max="${max}" data-top="${top}" data-bottom="${bottom}" r="4.1" fill="var(--series)" stroke="var(--surface)" stroke-width="1.6" visibility="hidden"/>
+  <line data-cursor x1="${left}" x2="${left}" y1="${top}" y2="${bottom}" stroke="var(--ink)" stroke-width="1" opacity=".57"/>
   </svg>`;
 }
 function legendCheckbox(id) {
@@ -229,10 +229,10 @@ export function graphMarkup() {
     <p id="bed-summary" class="status"></p><details class="graph-filters">
       <summary>Compare and filter</summary>
       <label class="option"><input type="checkbox" id="overnight"> Extend through the night</label>
-      <button class="text" data-chart-csv>Export visible readings</button>
       <label class="field">Compare with<select id="comparison"><option value="">No comparison</option>${[...scenarios, vacation].map((s) => `<option value="${s.id}">${s.name}</option>`).join('')}</select></label>
       <div class="legend" aria-label="Supplement visibility">${ids.map(legendCheckbox).join('')}</div>
       <button class="text" id="show-all">Show all supplements</button>
+      <button class="text" data-chart-csv>Export visible readings</button>
     </details>
     <details id="dose-tracks"><summary>Dose timeline</summary><div id="dose-tracks-body"></div></details>
     <details id="kinetic-settings"><summary>Model settings</summary>
@@ -307,19 +307,32 @@ export function setupGraphs(root, getData) {
     slider.style.setProperty('--fraction', (slider.value - slider.min) * 100 / Math.max(1, slider.max - slider.min) + '%');
     slider.setAttribute('aria-valuetext', time(cursor));
     root.querySelector('#cursor-time').textContent = time(cursor);
+    root.querySelector('[data-at-bed]').setAttribute('aria-pressed',String(cursor===sleepAt));
     for (const marker of area.querySelectorAll('[data-cursor]')) {
       const chart = marker.closest('svg');
       const position = +chart.dataset.left + ((cursor - START) / (BED - START)) * chart.dataset.width;
       marker.setAttribute('x1', position);
       marker.setAttribute('x2', position);
+      const point=chart.querySelector('[data-selected-point]');
+      const sid=chart.closest('[data-profile]').dataset.profile;
+      const value=valueAt(sid,list,cursor);
+      const {max,top,bottom}=point.dataset;
+      const valid=Number.isFinite(value)&&value>=0&&value<=+max&&chart.querySelector('path[data-series]:not([data-comparison])');
+      point.setAttribute('visibility',valid?'visible':'hidden');
+      if(valid){
+        point.setAttribute('cx',position);
+        point.setAttribute('cy',bottom-(bottom-top)*value/max);
+      }
     }
     const {shownIds} = currentData;
     root.querySelector('#follow-now').hidden = followNow || currentData.now < START || currentData.now > BED;
     for(const sid of shownIds){
       const main=valueAt(sid,list,cursor),compare=other?valueAt(sid,other,cursor):null;
-      const read=v=>v==null?'Outside study window · '+units(sid):(reference[sid]||modelIds.includes(sid)?'≈ ':'')+number(v)+' '+units(sid);
-      const delta=main==null||compare==null?'':' · Δ '+number(main-compare)+' '+units(sid);
-      area.querySelector('[data-read="'+sid+'"]').textContent=time(cursor)+' · '+read(main)+(other?' / '+read(compare)+delta:'');
+      const read=v=>v==null?'Outside study window':(reference[sid]||modelIds.includes(sid)?'≈ ':'')+number(v)+' '+units(sid);
+      const delta=main==null||compare==null?'':'<span>Δ '+number(main-compare)+' '+units(sid)+'</span>';
+      const valueRow=area.querySelector('[data-read="'+sid+'"]');
+      valueRow.innerHTML='<time>'+time(cursor)+'</time><strong>'+read(main)+'</strong>'+
+        (other?'<div class="compare-row"><span>Comparison · '+read(compare)+'</span>'+delta+'</div>':'');
       const doses=area.querySelector('[data-split="'+sid+'"]');
       if(doses)doses.innerHTML=(sid==='caffeine'?[...prev.list,...list]:list).filter(x=>x.supplement===sid).map(d=>`<div>${d.minute<0?'Previous day':time(d.minute)} · ${quantity(d.amount,sid)} → ≈ ${number(exposure([d],sid,cursor,prefs.half))} mg</div>`).join('');
     }
@@ -338,6 +351,17 @@ export function setupGraphs(root, getData) {
     sleepAt = bed;
     START = Math.min(wake, ...[...list, ...(comparison || [])].map((d) => d.minute));
     const allDoses = [...list, ...(comparison || [])];
+    const available = ids.filter(sid => (
+      allDoses.some(d=>d.supplement===sid && d.amount>0) ||
+      (sid === 'caffeine' && prev.list.some(d=>d.amount>0))
+    ));
+    // A filter from another plan or basis must not blank an otherwise populated screen.
+    // Preserve deliberate filter choices while the available tracks stay unchanged.
+    const changedTracks = !currentData || currentData.available.join() !== available.join();
+    if (changedTracks && available.length && visible.size && !available.some(id=>visible.has(id))) {
+      visible=new Set(ids);
+      for (const field of root.querySelectorAll('[data-series-toggle]')) field.checked=true;
+    }
     BED = Math.max(bed, START + 1, ...allDoses.map(d =>
       d.minute + (modelIds.includes(d.supplement) && visible.has(d.supplement) ? 60 : 0)
     ));
@@ -350,12 +374,12 @@ export function setupGraphs(root, getData) {
     slider.max = BED;
     cursor = Math.min(BED, Math.max(START, cursor));
     root.querySelector('#basis-note').textContent = {
-      forecast: '● Logged   ○ Upcoming · Excludes missed or flagged',
+      forecast: '● Logged   ○ Upcoming · Missed or flagged doses excluded',
       plan: 'Scheduled times only · Includes missed and skipped doses',
       logged: '',
     }[root.querySelector('#basis').value];
 
-    root.querySelector('#basis-note').hidden = root.querySelector('#basis').value === 'logged';
+    root.querySelector('#basis-note').hidden = basis.value === 'logged' || !available.length;
     const other = comparison;
     const note = root.querySelector('#basis-note');
     if (other) {
@@ -365,13 +389,13 @@ export function setupGraphs(root, getData) {
       note.append(tag);
       note.hidden = false;
     }
-    const activeIds = ids.filter(sid => visible.has(sid) && (
-      allDoses.some(d=>d.supplement===sid && d.amount>0) ||
-      (sid === 'caffeine' && prev.list.some(d=>d.amount>0))
-    ));
+    const activeIds = available.filter(sid=>visible.has(sid));
+    for(const field of root.querySelectorAll('[data-series-toggle]'))
+      field.closest('label').hidden=!available.includes(field.dataset.seriesToggle);
+    root.querySelector('.graph-filters .legend').hidden = available.length<2 && activeIds.length===available.length;
     const modeled = modelIds.filter(sid => activeIds.includes(sid));
     const shownIds = activeIds;
-    currentData = {list, prefs, prev, other, planned, now, shownIds};
+    currentData = {list, prefs, prev, other, planned, now, shownIds, available};
     const width = area.clientWidth || 350;
     const meta = { width, now, doses: list };
     const polysets = (sid, kind) => [
@@ -417,10 +441,12 @@ export function setupGraphs(root, getData) {
       visible.has(d.supplement)) ?
       '<button class="text" data-view-plan>View full plan</button>' : '';
     if (!shownIds.length) {
-      const hidden = !visible.size || hiddenItems;
+      const hidden = !!available.length && (!visible.size || hiddenItems);
+      root.querySelector('[data-expand=kinetics]').hidden = !root.classList.contains('expanded');
       area.innerHTML = `<div class="caption chart-empty">${hidden ? 'The current filters hide all available doses.' : 'No doses in this view yet.'}
         ${hidden ? restore : fullPlan}</div>`;
     } else {
+      root.querySelector('[data-expand=kinetics]').hidden = false;
       area.innerHTML =
         shownIds.map((sid) => {
             const kind =
@@ -447,17 +473,19 @@ export function setupGraphs(root, getData) {
               kind === 'reference'
                 ? `${ref.caption} <a href="${ref.link}">Study figure</a>${ref.more ? ` · <a href="${ref.more}">Related research</a>` : ''}`
                 : profileNotes[sid] || '';
-            const noDose = !total(list,sid)&&sid==='caffeine'&&prev.list.length?'<p class="caption">Carryover only · '+prev.label+'</p>':!total(list, sid) ? '<p class="caption">No dose in the primary selection.</p>' : '';
+            const carryOnly=!total(list,sid)&&sid==='caffeine'&&prev.list.length;
+            const compareOnly=!total(list,sid)&&!carryOnly&&total(other||[],sid)>0;
+            const noDose=carryOnly?'<p class="caption">Carryover only · '+prev.label+'</p>':'';
             const heading=ref ? 'Study · '+refDose[sid] : kind==='model'?'Model · mg':'Intake · '+supplements[sid].unit;
-            const stamps=list.filter(x=>x.supplement===sid).map(x=>`<button class="text" data-jump="${x.minute}">${x.logged?'● ':'○ '}${quantity(x.amount,sid)} at ${time(x.minute)}</button>`).join('');
+            const stamps=list.filter(x=>x.supplement===sid).map(x=>`<button class="text" data-jump="${x.minute}" aria-label="${x.logged?'Logged':basis.value==='plan'?'Planned':'Upcoming'} ${quantity(x.amount,sid)} at ${time(x.minute)}">${x.logged?'● ':'○ '}${quantity(x.amount,sid)} at ${time(x.minute)}</button>`).join('');
             const peak=kind==='model'?lines[0].points.reduce((a,b)=>b[1]>a[1]?b:a):null;
             const info=ref?`<p>Study values · ${ref.unit} · approximate figure readings from a single dose. Times start at the first dose shown.</p><table class="study-table"><thead><tr><th>Hours</th><th>${ref.unit}</th></tr></thead><tbody>${ref.points.map(([h,v])=>`<tr><td>+${h}</td><td>${number(v)}</td></tr>`).join('')}</tbody></table>`:kind==='model'?`<div class="dose-split" data-split="${sid}"></div>`:'';
-            const solo=visible.size===1?'Show all':'Isolate';
+            const solo=shownIds.length===1?'Show all':'Isolate';
             return `<section class="profile" data-profile="${sid}" style="--series:${seriesColor(sid)}"><div class="chart-title"><h2>${supplements[sid].name}</h2><small>${heading}</small></div>
             <div class="profile-value" data-read="${sid}"></div>
             ${stamps?'<div class="stamp">'+stamps+'</div>':''}
           ${chart({ ...meta, curves: lines, max, unit, title: supplements[sid].name, compact: true, band: kind === 'model' && sid === 'caffeine' ? capBand : null })}
-          <div class="k-tools"><small>${peak&&peak[1]>0?'Peak · '+number(peak[1])+' mg at '+time(peak[0]):ref?'Study · '+ref.unit:'Cumulative intake'}</small><button class="text" ${shownIds.length===1 && visible.size===ids.length?"hidden":""} data-solo="${sid}" aria-label="${solo} · ${supplements[sid].name}">${solo}</button></div>
+          <div class="k-tools"><small>${compareOnly?"Comparison dose only":peak&&peak[1]>0?((peak[0]===START||peak[0]===BED?'High in view':'Peak')+' · '+number(peak[1])+' mg at '+time(peak[0])):ref?'Study · '+ref.unit:kind==='model'?'No exposure in view':'Cumulative intake'}</small><button class="text" ${available.length<2?"hidden":""} data-solo="${sid}" aria-label="${solo} · ${supplements[sid].name}">${solo}</button></div>
           ${noDose}${note ? `<details ${open.has(sid)?'open':''}><summary>${kind === 'reference' ? 'Study details' : sid==='b'?'Capsule contents & research':'About this track'}</summary>${info}<p class="caption">${note} ${extraStudy[sid]||''}</p>${sid==='b'?capsule(total(list,sid)):''}${recordTrail(recent,sid)}</details>` : ''}</section>`;
           })
           .join('') || '<p class="caption">Choose a supplement to display a graph.</p>';
@@ -466,8 +494,9 @@ export function setupGraphs(root, getData) {
     root.querySelector('#chart-reader').hidden = !shownIds.length;
     root.querySelector('#chart-key').hidden = !shownIds.length;
     root.querySelector('#bed-summary').hidden = !modeled.includes('caffeine');
-    root.querySelector('#dose-tracks').hidden = activeIds.length < 2 && !other;
-    root.querySelector('#show-all').hidden = !shownIds.length || visible.size === ids.length || visible.size === 1;
+    root.querySelector('#dose-tracks').hidden = !activeIds.length || (activeIds.length < 2 && !other);
+    root.querySelector('#show-all').hidden = shownIds.length<2 || !hiddenItems;
+    root.querySelector('[data-chart-csv]').hidden = !shownIds.length;
     root.querySelector('#dose-tracks-body').innerHTML = administration();
     const keys = [];
     if (modeled.length) keys.push(['model', 'Model']);
@@ -477,7 +506,7 @@ export function setupGraphs(root, getData) {
     keys.push(['dose', 'Dose'], ['bed', 'Bedtime']);
     if (now >= START && now <= BED) keys.push(['now', 'Now']);
     if (capBand) keys.push(['band', '2–9 h range']);
-    if (other) keys.push(['compare', 'Comparison']);
+    if (other) keys.push(['compare', 'Comparison'],['delta','Δ Selection minus comparison']);
     root.querySelector('#chart-key').innerHTML = keys
       .map(([key, label]) => `<span><i class="key-${key}"></i>${label}</span>`)
       .join('');
@@ -498,7 +527,7 @@ export function setupGraphs(root, getData) {
     }
     if(target?.dataset.solo){
       const sid=target.dataset.solo;
-      visible=new Set(visible.size===1?ids:[sid]);
+      visible=new Set(currentData.shownIds.length===1?ids:[sid]);
       for(const el of root.querySelectorAll('[data-series-toggle]'))el.checked=visible.has(el.dataset.seriesToggle);
       render();
       const focused=area.querySelector('[data-profile="'+sid+'"]');

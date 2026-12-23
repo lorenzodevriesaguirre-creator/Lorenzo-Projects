@@ -1,0 +1,117 @@
+/* Schedule and routine */
+#sheet .trip-choice {background:var(--wash);gap:12px}
+#sheet .trip-choice[aria-checked=true] {background:var(--accent-low)}
+#sheet .trip-choice small{max-width:27ch}
+#sheet .trip-choice + p {margin:9px 0 18px;line-height:1.45}
+#sheet .list:has([data-scenario]){margin:0;padding:0}
+#sheet .choice[data-scenario]{padding:10px 12px;gap:10px;font-weight:560;line-height:1.35;min-height:52px}
+#sheet [data-scenario]>span{flex:1;display:flex;align-items:center;flex-wrap:wrap;gap:4px 10px}
+#sheet [data-scenario] small{font-size:.78rem;color:var(--muted);font-weight:550;margin:0}
+#sheet [data-scenario][aria-pressed=true]{border-radius:12px;border-color:transparent}
+#sheet [data-scenario][aria-pressed=true]+button{border-color:transparent}
+#sheet [data-scenario] svg{flex:none}
+#sheet #activity-form .fields{gap:4px 12px}
+#sheet #activity-form>.option{font-weight:580;gap:10px}
+#sheet #activity-form>.option:has([name=mode]){border-top:1px solid var(--line);padding-top:8px;margin-top:12px}
+#sheet #routine-note{margin:5px 0 6px;align-self:end;color:var(--muted);min-height:45px;display:flex;align-items:center;padding-inline:6px;line-height:1.35;font-size:.88rem}
+#sheet #gym-note{margin:4px 0 10px;font-variant-numeric:tabular-nums;color:var(--accent)}
+#sheet #activity-form .primary{margin:8px 0 16px}
+#sheet #training-form {margin:0;padding-top:18px}
+#sheet :is(#activity-form,#training-form,#move-form) .text {margin:4px 0;display:block;width:100%;text-align:center;background:var(--accent-low);border-radius:12px;padding:9px 12px;font-weight:620}
+#sheet :is(#activity-form,#training-form,#move-form) .text:is([name=resetDay],[name=remove],[name=cancel],[name=skip],[name=clear]) {background:var(--wash);color:var(--ink)}
+#sheet #training-form button[name=remove]{color:var(--warning)}
+#sheet :is(#training-form,#activity-form) .warning:not(:empty){background:color-mix(in srgb,var(--warning) 10%,var(--surface));padding:10px 12px;border-radius:10px}
+#sheet #gym-fields details[open]{padding-bottom:8px}
+/* Logging, changing a plan and taking a dose stay visually distinct. */
+#sheet #move-form:not(:has([name=ml])) .fields{grid-template-columns:1fr}
+#sheet #move-form .option {padding:6px 0}
+#sheet #move-form {margin-bottom:6px}
+#sheet #dose-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;margin-top:12px;align-items:end}
+#sheet #dose-form>:is(.time-choices,button),
+#sheet #dose-form:has([name=k2])>:is(.field,.fields){grid-column:1/-1}
+#sheet #dose-form>.fields {margin:0}
+#sheet #dose-form:not(:has([name=k2]))>.fields{grid-template-columns:1fr}
+#sheet #dose-form .time-choices {display:flex;gap:8px;margin:0 0 4px}
+#sheet #dose-form .time-choices:empty{display:none}
+#sheet #dose-form .time-choices button {background:var(--wash);border-radius:12px;min-width:72px;margin:0;padding:0 14px}
+#sheet #dose-form+a {display:flex;align-items:center;min-height:48px;border-top:1px solid var(--line);font-size:.93rem}
+#sheet :is(#meal-form,#dose-form,#drink-form)>.text {margin:4px 0 8px;width:100%;display:block;text-align:center}
+#sheet #meal-form~button.text {margin:0;display:block;width:100%;border-top:1px solid var(--line);text-align:left;min-height:50px}
+#sheet #meal-form~button.text::after{content:'›';float:right}
+#sheet [data-action=confirm-reset]{color:var(--warning);background:color-mix(in srgb,var(--warning) 12%,var(--surface))}
+#sheet :is(#meal-form,#drink-form) .fields{margin-block:10px}
+/* Carry */
+#carry .carry-model {padding:12px 12px 10px;background:var(--surface)}
+#carry .carry-model .segment{margin:0;display:grid;grid-template-columns:1.15fr 1fr 1fr 1.24fr}
+#carry .carry-model .segment button{min-width:0;min-height:44px;padding-inline:2px;font-size:.86rem}
+#carry .carry-model .model{display:block;height:clamp(212px,28vh,310px);background:radial-gradient(ellipse at 40% 46%,var(--water-low),transparent 68%)}
+#carry .carry-model .model:focus-visible{outline:2px solid var(--accent)}
+#carry .carry-model .caption{margin:0 0 4px;line-height:1.35}
+#carry .compartment summary{gap:9px;min-height:66px}
+#carry .compartment summary:after{margin-left:3px}
+#carry .part-label small{margin-left:18px;font-variant-numeric:tabular-nums}
+#carry .compartment .qty:not(.filled){font-size:.85rem;color:var(--muted)}
+#carry .compartment .qty.filled{min-width:36px;text-align:center}
+#carry #packed .option{gap:12px;min-height:48px}
+#carry #packed .option:has(input:checked){color:var(--accent)}
+#carry .carry-setup h3{font-size:.93rem;font-weight:600;margin:12px 0 6px}
+#carry .carry-setup .angles{border-top:1px solid var(--line);padding-top:12px;margin-top:10px}
+#carry .angles output{float:right;color:var(--ink);font-variant-numeric:tabular-nums}
+#carry .angles .field{gap:0}
+#carry #trip-kit .trip-progress {font-variant-numeric:tabular-nums}
+#carry #trip-kit .trip-progress>span {height:7px}
+/* Settings */
+#settings .group .fields{row-gap:9px;align-items:end}
+#settings .group h3{font-size:1rem;font-weight:620;margin-block:16px 9px}
+#settings .group .caption {margin:9px 0 12px}
+#settings .group .option {gap:12px;min-height:48px}
+#settings #phone-label {background:var(--wash);color:var(--ink);font-size:.82rem;padding:4px 9px;border-radius:20px}
+#settings #phone[data-state=on] #phone-label{color:var(--accent);background:var(--accent-low)}
+#settings #phone:is([data-state=blocked],[data-state=retry],[data-state=offline]) :is(#push-message,#phone-label){color:var(--warning)}
+#settings #phone #push-message:not(:empty){margin:8px 0 12px}
+#settings #foreground-option{border-top:1px solid var(--line);padding-top:6px}
+#settings #stock .stock-row{min-height:61px;padding:8px 0}
+#settings #stock .stock-row+.stock-row{border-top:1px solid var(--line)}
+#settings #stock input{font-variant-numeric:tabular-nums;text-align:right;padding-right:12px}
+#settings #stock small{display:block;font-size:.84rem;margin-top:3px}
+#settings .notes p+p{padding-top:13px;border-top:1px solid var(--line)}
+#settings .notes a,#sheet .notes a{font-weight:600;text-underline-offset:3px}
+#settings #offline:empty{display:none}
+#settings .device-note{margin-top:5px}
+#settings .agenda[data-action=export]{color:var(--accent)}
+@media(max-width:358px){
+  #carry .carry-model{padding:8px}
+  #carry .carry-model .segment button{font-size:.79rem}
+  #sheet #activity-form .fields{column-gap:8px}
+  #sheet #routine-note{padding-inline:3px}
+  #sheet #dose-form{grid-template-columns:1fr}
+  #settings #stock .stock-row{grid-template-columns:1fr 80px}
+}
+
+#sheet #activity-form .field{margin:4px 0}
+#sheet #activity-form .fields{row-gap:3px}
+#sheet #routine-note{white-space:normal;margin:4px 0}
+#sheet #training-form button[name=cancel]{color:var(--warning)}
+#settings .group .h-meal-settings .field:last-child:nth-child(odd){grid-column:1/-1}
+#settings .h-meal-settings h3:not(:first-child){border-top:1px solid var(--line);padding-top:16px}
+#settings .fields:has([data-hpref=bottle]) .field:has([data-hpref=bottle]){grid-column:1/-1}
+#settings .group .option:has([id=log-haptics]){margin-top:4px}
+#settings .group #stock input{appearance:textfield}
+#settings .group #stock input::-webkit-inner-spin-button{appearance:none}
+@media(min-width:305px) and (max-width:358px){
+  #carry .fields,#sheet :is(#drink-form,#meal-form,#move-form,#training-form) .fields,#settings .fields{grid-template-columns:repeat(2,minmax(0,1fr));column-gap:8px}
+  #settings .fields select{padding-inline:4px}
+  #sheet #move-form:not(:has([name=ml])) .fields{grid-template-columns:1fr}
+  #settings .field:has(select[data-hpref=activity]),#settings .field:has(select[data-hpref=heat]){grid-column:1/-1}
+}
+#sheet:has(#activity-form,#dose-form,.trip-choice)>header.section-title{
+  position:sticky;top:-16px;z-index:4;background:var(--surface);
+  padding:14px 0 8px;margin:-14px 0 8px;
+}
+#sheet #dose-form+a{width:100%;text-underline-offset:3px}
+#sheet #dose-form+a::after{content:'';width:8px;height:8px;border-top:1.8px solid currentColor;border-right:1.8px solid currentColor;margin-left:auto;background:linear-gradient(135deg,transparent 42%,currentColor 43% 57%,transparent 58%)}
+#sheet [data-date]>.choice[data-dose]{display:flex;justify-content:space-between;align-items:center;gap:9px}
+#sheet #dose-form .time-choices{flex-wrap:wrap}
+#sheet #dose-form .time-choices button{min-height:44px}
+#sheet #meal-form .fields .field,#sheet #drink-form .fields .field{margin-top:4px}
+#sheet #dose-form>.field,#sheet #dose-form>.fields>.field{margin-top:6px}

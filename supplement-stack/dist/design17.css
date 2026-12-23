@@ -1,0 +1,174 @@
+/* Phone layout: align actions and reading lines across primary destinations. */
+:root{--gutter17:clamp(12px,4vw,19px);--r17:18px}
+:root[data-theme=dark]{--muted:#aabac5;--line:#2d3a42}
+:root[data-theme=light]{--bg:#f1f5f6;--line:#dae4e8;--muted:#4a606c}
+#app{font-variant-numeric:tabular-nums}
+#viewport{scroll-padding-block:calc(var(--top) + 60px) calc(var(--bottom) + 40px)}
+#viewport main{padding-bottom:max(30px,env(safe-area-inset-bottom))}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+button:disabled{cursor:default}
+:is(input,select,textarea):focus-visible{outline-offset:0}
+#app :is(h1,h2,h3){text-wrap:balance}
+#app :is(p,.caption){text-wrap:pretty}
+#mast .subhead,#nutrition .diary-heading,#nutrition .sub-nav{min-height:48px}
+#mast .back-heading button,#nutrition .sub-nav button,.clock button{min-width:44px;min-height:44px}
+#mast .scenario{overflow-wrap:anywhere;line-height:1.25}
+#mast .scenario svg,.day-actions svg,.row-main>.glyph{flex-shrink:0}
+#mast .day-actions{gap:8px}
+#mast .hero-copy{padding-top:15px}
+#mast .horizon{right:0;top:-6px;width:62%;height:138px;opacity:.9;mask-image:linear-gradient(to right,transparent 15%,#0004 47%,#000 78%)}
+#mast .hero-copy:before{right:0}
+#mast .hero-copy h1{letter-spacing:-.053em;line-height:1.14;margin-block:3px 13px}
+#mast .hero-copy .scenario,#mast .edit-day{min-height:44px;font-weight:615}
+#mast .brand{letter-spacing:-.035em}
+#home .progress{padding-block:14px}
+#home .progress button>span+span{font-size:clamp(.81rem,3.5vw,.94rem);font-weight:540}
+#home .progress strong{letter-spacing:-.042em}
+#home .progress button{gap:clamp(6px,2.1vw,14px)}
+#home .water-shortcut,#home :is(.next-doses,.later-list){padding-inline:var(--gutter17)}
+#home .water-next{min-height:50px}
+#home .water-next span{font-variant-numeric:tabular-nums;color:var(--ink);font-weight:565;text-align:right}
+#home .water-next strong{color:var(--muted)}
+#home .quick button{background:color-mix(in srgb,var(--aqua) 13%,var(--surface));letter-spacing:0;border-radius:13px}
+#home .quick button:last-child{background:var(--wash)}
+#home .next-title time span{font-size:.84rem;font-weight:625}
+#home .next-title time{font-size:.91rem}
+#home .columns .section-title{gap:6px;flex-wrap:wrap;margin:17px 1px 7px}
+#home .columns .section-title h2{font-size:1.19rem}
+#home .next-doses .row-main{min-height:67px}
+#home .later-list .agenda{min-height:54px}
+#home .home-details #why p{color:var(--muted);padding:9px 0;margin:0}
+#home .home-details #why p+p{border-top:1px solid var(--line)}
+#home .home-details .day-summary:last-child{border:0}
+#home .log-button,#timeline .log-button{min-width:58px;border-radius:13px;font-weight:650}
+#timeline .day-info{font-size:.86rem;flex-wrap:wrap;column-gap:8px;row-gap:0}
+#timeline .day-info .text{margin-left:auto}
+#timeline :is(.when, .day-info, .row-main){font-variant-numeric:tabular-nums}
+#timeline .day-bar .segment button{font-size:clamp(.8rem,3.6vw,.94rem);font-weight:600}
+#timeline .now-button{min-width:66px;font-weight:670}
+#timeline .when{min-height:34px}
+#timeline .when span{padding:4px 9px}
+#timeline .unlogged .when span{color:var(--warning);background:color-mix(in srgb,var(--warning) 10%,var(--surface))}
+#timeline .moment.finished .stop-rows{background:color-mix(in srgb,var(--surface) 78%,var(--bg))}
+#timeline .current .stop-rows{border:1px solid color-mix(in srgb,var(--accent) 48%,var(--surface));background:color-mix(in srgb,var(--accent) 6%,var(--surface))}
+#timeline .current .when:before{box-shadow:0 0 0 4px var(--accent-low)}
+#timeline .stop-rows .row-main{min-height:61px;overflow-wrap:anywhere}
+#timeline .stop-rows .dose.done .row-main small{color:var(--muted)}
+#timeline .day-tools>button.text{justify-content:flex-start}
+#timeline .earlier{min-height:46px}
+#timeline .earlier span{font-size:.82rem}
+#nav button{min-height:54px;font-size:clamp(.76rem,3.3vw,.88rem);gap:5px;letter-spacing:0}
+#nav button[aria-current]:before{width:35px;max-width:50%;height:3px}
+#nav button[aria-current] svg{stroke-width:2.15}
+#nav button:focus-visible{outline-offset:-2px;border-radius:12px}
+#sheet{scroll-padding-block:65px 26px}
+#sheet :is(h2,h3){text-wrap:balance}
+#sheet :is(p,a){overflow-wrap:anywhere}
+#app .text,#sheet .text{line-height:1.35}
+#nutrition .day-nav button{min-width:44px}
+#nutrition .day-nav button svg{width:18px;height:18px}
+#nutrition .diary-date{min-height:44px}
+#nutrition .diary-energy .energy-facts b{font-weight:660;font-size:.98rem}
+#nutrition .diary-energy .energy-facts small{font-size:.9rem}
+#nutrition .energy-count b{letter-spacing:-.04em}
+#nutrition .nmeal .nopen{padding-block:11px}
+#nutrition .nmeal .nopen small{font-size:.83rem;line-height:1.42}
+#nutrition .nmeal .nopen b{overflow-wrap:anywhere}
+#nutrition .food-heading{margin-block:19px 9px}
+#nutrition .nmeal .entry-action{white-space:nowrap;font-weight:610}
+#nutrition .macro-detail .meal-macros :is(th,td){padding-block:11px}
+#nutrition .log-actions button{min-height:48px}
+#nutrition .estimated-mark{margin-right:3px;color:var(--muted);font:inherit}
+#nutrition .nut-details .estimated-note{font-size:.85rem;color:var(--muted)}
+#nutrition .nut-section{background:var(--surface)}
+#nutrition .nut-section.nbox{margin-bottom:20px;border-radius:18px}
+#nutrition .nut-section>h3 button{min-height:52px}
+#nutrition .nut-section h3 button:focus-visible{outline-offset:-3px}
+#nutrition .nut-section .nut-track{height:7px;margin-top:9px}
+#nutrition .nut-list .nmetric summary{padding-block:14px}
+#nutrition .nut-section .nmetric .nut-details{margin-top:4px}
+#nutrition .nut-list .nut-total b{font-weight:610}
+#nutrition .nut-list .nut-total>span{white-space:nowrap;letter-spacing:-.018em}
+#nutrition .nut-details .nline{align-items:baseline;gap:10px}
+#nutrition .nut-details .nline span{overflow-wrap:anywhere}
+#nutrition .nut-details .nline strong{font-variant-numeric:tabular-nums}
+#nutrition .nut-details .nut-key b{font-size:1.04rem}
+#nutrition .nut-key :is(span,small){font-size:.83rem}
+#nutrition .nut-filters select{padding-inline:10px}
+#nutrition .review-title textarea{font-size:1.23rem;letter-spacing:-.025em;line-height:1.3}
+#nutrition .food-profile .profile-bits:not([hidden]){display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:14px 0 2px;padding-top:11px;border-top:1px solid var(--line)}
+#nutrition .food-profile .profile-bits b{font-size:clamp(.83rem,3.45vw,.98rem);line-height:1.5;letter-spacing:-.02em}
+#nutrition .food-profile .profile-bits small{font-size:.81rem;line-height:1.3;margin:0}
+#nutrition .food-profile .profile-gap{color:var(--warning);font-size:.89rem}
+#nutrition .match-info summary{font-size:.9rem;line-height:1.38;color:var(--muted)}
+#nutrition .match-info[open]>summary{color:var(--accent)}
+#nutrition .match-info small{line-height:1.55;overflow-wrap:anywhere}
+#nutrition .portion-name{min-height:54px;overflow-wrap:anywhere}
+#nutrition .portion-line label input{min-height:44px}
+#nutrition .portion-info .nline{gap:12px}
+#nutrition :is(.profile-bits,.attachments)[hidden]{display:none!important}
+@media(max-width:370px){
+ #mast .hero-copy h1{font-size:1.88rem}
+ #mast .day-actions{gap:6px}
+ #mast .hero-copy .scenario,#mast .edit-day{font-size:.815rem;padding:6px 9px}
+ #timeline .day-info{font-size:.78rem}
+ #timeline .day-info button{font-size:.82rem}
+ #timeline .now-button{min-width:58px}
+ #home .quick{gap:5px}
+ #home .water-next span{font-size:.82rem}
+ #home .progress button>span+span{font-size:.78rem}
+ #nutrition .nut-list .nut-total>span{white-space:normal}
+ #nutrition .food-profile .profile-bits:not([hidden]){gap:5px}
+ #nutrition .food-profile .profile-bits b{font-size:.79rem}
+ #nutrition .food-profile .profile-bits small{font-size:.76rem}
+}
+@media(max-height:520px) and (orientation:landscape){
+ #nav{padding-top:4px;padding-bottom:var(--bottom)}
+ #nav button{min-height:42px;height:auto;flex-direction:row;gap:6px}
+ #nav button svg{width:18px;height:18px}
+ #nav button[aria-current]:before{top:-5px}
+}
+/* Second phone pass. Keep the day art clear of the title and status controls. */
+#mast .horizon{mask-image:linear-gradient(to right,transparent 18%,#0003 50%,#000 78%,transparent 100%);-webkit-mask-image:linear-gradient(to right,transparent 18%,#0003 50%,#000 78%,transparent 100%)}
+#mast .hero-copy:before{mask-image:linear-gradient(90deg,transparent,#000 75%,transparent);-webkit-mask-image:linear-gradient(90deg,transparent,#000 75%,transparent)}
+#home .day-summary,#home .later-list time{font-variant-numeric:tabular-nums}
+#timeline .when time{font-weight:650}
+#timeline .earlier{justify-content:flex-start}
+#timeline .earlier>span{margin-left:auto}
+#nutrition .nut-list .nmetric .estimated-mark{margin-right:.22em}
+#nutrition .food-profile .profile-bits b{font-variant-numeric:tabular-nums;font-weight:650}
+#nutrition .food-profile .profile-bits>div{display:flex;flex-direction:column;justify-content:space-between}
+#nutrition .match-info details>summary{color:var(--accent)}
+#nutrition .food-profile .nmoisture{margin-top:10px}
+#nutrition .nmeal .nopen small{letter-spacing:-.012em}
+#nutrition .nmeal .nopen .entry-action{font-size:.86rem}
+#nutrition .nmeal .nopen .entry-action,#nutrition .nmeal .nopen>.food-symbol{flex-shrink:0}
+#nutrition .profile-gap{margin-block:6px 12px}
+#nutrition .nut-list #nt-count{font-variant-numeric:tabular-nums}
+#nutrition .review-actions button{font-size:.88rem}
+#nutrition .nlist .portion-name small{line-height:1.4}
+@media(max-width:370px){
+ #mast .hero-copy .scenario,#mast .edit-day{font-size:.8rem}
+ #mast .hero-copy h1{font-size:1.82rem}
+ #home .water-next{gap:3px}
+ #home .quick button{padding-inline:3px}
+ #nutrition .nmeal .nopen small{font-size:.8rem}
+ #nutrition .nmeal .nopen .entry-action{font-size:.81rem}
+ #nutrition .nut-section.nbox{padding-inline:12px}
+ #nutrition .nut-section>h3{margin-inline:-12px}
+}
+@media(prefers-reduced-motion:no-preference){
+ #nav button{transition:color 145ms ease-out,opacity 95ms ease-out}
+ #nav button[aria-current]:before{animation:select-tab 170ms cubic-bezier(.22,.68,.32,1)}
+ #sheet[open]{animation:enter-panel 190ms cubic-bezier(.18,.72,.25,1)}
+ #sheet[open]::backdrop{animation:soften 160ms ease-out}
+ #nutrition .nut-section h3 button svg:last-child{transition:transform 150ms ease-out}
+ #nutrition .nut-list .nmetric[open] .nut-details,#nutrition .portion-info:not([hidden]),#home #why[open]>p:first-of-type{animation:open-detail 155ms ease-out}
+ @keyframes select-tab{from{opacity:.35;transform:scaleX(.68)}}
+ @keyframes enter-panel{from{opacity:.7;transform:translateY(12px)}}
+ @keyframes soften{from{opacity:.2}}
+ @keyframes open-detail{from{opacity:.65;transform:translateY(-3px)}}
+}
+#nutrition .nmeal .nopen .coverage-line{font-size:.79rem;line-height:1.4;margin-top:1px;color:var(--muted)}
+#nutrition[data-view=meals] .nopen:has(.coverage-line){padding-block:12px}
+#nutrition .nut-key .estimated-note{color:var(--muted)}

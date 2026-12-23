@@ -1,10 +1,12 @@
+import {mixed} from './mixed.js?v=17';
+import {identity} from './identities.js?v=17';
 import {published} from './evidence.js?v=13';
 import {badPanel} from './label.js?v=13';
 // Search local food tables, and fill gaps only. All values are per 100 g edible weight.
 import {pantry} from './pantry.js?v=7e';
-import {food} from './meals.js?v=7e';
+import {food} from './meals.js?v=17';
 import {japaneseFoods} from './japan.js';
-import {nutrients,vitamins,minerals} from './references.js?v=16';
+import {nutrients,vitamins,minerals} from './references.js?v=17';
 const micro = [...vitamins,...minerals];
 export const countMicro = item => micro.filter(k=>Number.isFinite(item.values?.[k])).length;
 export const sparse = item => !item.code && !item.published && !item.match && !item.noAutoMatch && countMicro(item)<12;
@@ -191,6 +193,14 @@ export function fill(item,record) {
     keys.push(k);
   }
   if(keys.includes('water')&&badPanel(values)){delete values.water;keys.splice(keys.indexOf('water'),1)}
+  // A conflict in the estimated fat fractions or sugar must not discard
+  // independent micronutrients, or overwrite the user's measured fields.
+  if(badPanel(values)){
+    for(const k of ['sat','mono','poly','trans','ala','la','added','sugar','fiber','water']){
+      const i=keys.indexOf(k);
+      if(i!==-1){keys.splice(i,1);delete values[k];}
+    }
+  }
   if(!keys.length||badPanel(values))return item;
   // Do not create impossible totals by mixing a label with a generic reference.
   if((values.protein||0)+(values.fat||0)+(values.carbs||0)>106)return item;
@@ -286,11 +296,29 @@ function gelatinCandy(db,item,context){
 export async function enrich(item,suggestion='',context='') {
   if(item.match || item.noAutoMatch || !item.values || !item.name)return item;
   if(suggestion && !keepsQualifiers(item.name,suggestion))return item;
+  // A contradictory qualifier must win over an exact alias or a secondary suggestion.
+  const evidence=(item.name+' '+context).normalize('NFKC').toLowerCase();
+  if(/\b(?:no|without|sans|sin|senza|omit) (?:any )?(?:cheese|fromage|queso|formaggio)\b|チーズ(?:なし|抜き)/.test(evidence) &&
+      /\b(?:brie|bri|cheddar|mozzarella|camembert|gouda|parmesan)\b|ブリー/.test(item.name.toLowerCase()))return item;
+  if(/\b(?:eggless|egg[ -]?free|vegan|plant[ -]?based)\b|卵不使用|ヴィーガン/.test(evidence) &&
+      /\b(?:eggs?|omelet(?:te)?|omelets)\b|オムレツ/.test(item.name.toLowerCase()))return item;
   if(/\b(?:vegan|dairy[ -]?free|plant[ -]?based)\b|植物性/i.test(context+' '+item.name)&&/\b(?:cheese|brie|bri|cheddar|beef|pork|chicken|camembert|milk chocolate|whole milk|greek yogurt)\b/i.test(item.name))return item;
   const db=await (catalog ||= build());
   if(!suggestion&&!item.code)item=published(item,context);
   if(item.published||item.code||/\b[sz]avas\b|ザバス/i.test(item.name))return item;
+  // Never infer fortification levels from an ordinary generic food.
+  if(/\b(?:fortified|vitamin enriched|supplement powder)\b/.test(evidence)&&!item.published)return item;
   const query=suggestion||item.name;
+  if(!suggestion){
+    const parts=mixed(item,context,db);
+    if(parts){
+      const combined=fill(item,parts);
+      if(combined.match){
+        combined.match.method='Ingredient estimate';
+        return combined;
+      }
+    }
+  }
   let options=candidates(db,query);
   // Plain Greek yogurt requires a fat-level choice when the label omits it.
   if(!options.length && ['greek yogurt','greek plain yogurt'].includes(signature(foodTerms(query))) &&
@@ -301,6 +329,11 @@ export async function enrich(item,suggestion='',context='') {
   if(!best && !suggestion){
     const mix=gelatinCandy(db,item,context);
     if(mix!==item)return mix;
+    const local=identity(item,context,db);
+    if(local && countMicro(local)>=8){
+      const filled=fill(item,local);
+      if(filled.match){filled.match.method='Food estimate';return filled;}
+    }
     const [first,next]=rank(db,item,context);
     if(first?.safe&&(!next || first.score-next.score>.2 || compatible(first.food.values,next.food.values)))best=first.food;
   }
@@ -325,6 +358,12 @@ export async function matchBreakdown(item,parts){
     // Verify its composition against the original portion in the local tables.
     return enrich(item,parts[0].name);
   }
+  // The provider may return the full portion rather than a 100 g recipe.
+  // Validate both bases, then normalize once; never add the recipe as extra servings.
+  const mass=parts.reduce((sum,x)=>sum+x.grams,0);
+  if(!(mass>0)||!Number.isFinite(mass))return item;
+  if(Math.abs(mass-100)>5 && Math.abs(mass-item.grams)<=Math.max(1,item.grams*.04))
+    parts=parts.map(part=>({...part,grams:part.grams*100/mass}));
   const resolved=await matchIngredients(parts);
   const ingredients=resolved.map(part=>part.code||!part.match?.code?part:{
     ...part,code:part.match.code,source:part.match.source,name:part.match.name
@@ -338,13 +377,21 @@ export function composite(item,parts) {
   if(parts.length===1&&!keepsQualifiers(item.name,parts[0].name))return item;
   const weight=parts.reduce((s,x)=>s+x.grams,0);
   if(Math.abs(weight-100)>5)return item;
-  const values={};
-  for(const k of Object.keys(parts[0].values)){
-    if(parts.every(x=>Number.isFinite(x.values[k])))
-      values[k]=parts.reduce((s,x)=>s+x.grams*x.values[k],0)/weight;
+  const values={},partial=[];
+  for(const k of new Set(parts.flatMap(x=>Object.keys(x.values)))){
+    const known=parts.filter(x=>Number.isFinite(x.values[k]));
+    const knownMass=known.reduce((s,x)=>s+x.grams,0);
+    if(known.length!==parts.length){
+      if(!micro.includes(k)||knownMass<weight*.8)continue;
+      partial.push(k);
+    }
+    const v=known.reduce((s,x)=>s+x.grams*x.values[k],0)/weight;
+    if(v>0 || known.length===parts.length)values[k]=v;
   }
   if(!compatible(item.values,values) || countMicro({values})<8)return item;
-  return fill(item,{values,name:parts.map(x=>x.name).join(' + '),source:'Ingredient estimate · '+parts.map(x=>x.grams+' g '+x.source).join(' + ')});
+  const estimated=fill(item,{values,name:parts.map(x=>x.name).join(' + '),source:'Ingredient estimate · '+parts.map(x=>x.grams+' g '+x.source).join(' + ')});
+  if(estimated.match)estimated.match.partial=partial.filter(k=>estimated.match.keys.includes(k));
+  return estimated;
 }
 const weight=String.raw`(?:(\d+)\s*[x×]\s*)?(\d+(?:[.,]\d+)?)\s*(kg|kilogram(?:me)?s?|grams?|grammes?|g|oz|ounces?)`;
 const first=new RegExp('^'+weight+'(?:\\s+of)?\\s+(.+)$','i');

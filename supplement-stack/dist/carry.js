@@ -92,13 +92,24 @@ function draw(canvas, parts, prefs) {
   const step = heightMm + (view.exploded ? 9 : 2);
   const modelWidth = view.preset === 'top' ? radius * 6 + 8 : radius * 2.9;
   const scale = Math.min(
-    (height - 48) / (step * 2 + heightMm + 10),
+    (height - 54) / (view.preset === 'top' ? radius*2 + 8 : step * 2 + heightMm + 8),
     (width - (view.preset === 'top' ? 28 : 95)) / modelWidth,
     6,
   );
-  const origin = [width / 2 - (view.preset === 'top' ? 0 : 15), height / 2 + 9];
+  const origin = [width / 2 - (view.preset === 'top' ? 0 : 42), height / 2 + (view.preset==='top'?-12:4)];
   const project = (p) => [origin[0] + scale * dot(p, right), origin[1] - scale * dot(p, up)];
   const modelColor = getComputedStyle(canvas).color;
+  const label=(part,x,y,maxWidth,align) => {
+    const color = getComputedStyle(canvas).getPropertyValue('--graph-'+part.id).trim() || modelColor;
+    ctx.textAlign=align;
+    ctx.font='600 13px "DM Sans", system-ui';
+    ctx.fillStyle=part.doses.length?color:modelColor;
+    ctx.fillText(supplements[part.id].name,x,y,maxWidth);
+    ctx.fillStyle=getComputedStyle(canvas).getPropertyValue('--muted').trim() || modelColor;
+    ctx.font='500 12px "DM Sans", system-ui';
+    const n=part.doses.length;
+    ctx.fillText(n ? part.code.split(' · ')[1]+' mg × '+n : 'Empty',x,y+16,maxWidth);
+  };
   const dark = document.documentElement.dataset.theme === 'dark';
   function drawPath(points, { stroke, fill, lineWidth = 1, closed = false } = {}) {
     ctx.beginPath();
@@ -117,7 +128,7 @@ function draw(canvas, parts, prefs) {
   const point = (r, t, z, dx = 0) => [r * Math.cos(t) + dx, r * Math.sin(t), z];
   const ring = (r, z) => Array.from({ length: 53 }, (_, i) => point(r, (i * Math.PI) / 26, z));
   const location = (index) => {
-    if (view.preset === 'top') return { z: 0, x: (index - 1) * (radius * 2 + 4) };
+    if (view.preset === 'top') return { z: 0, x: (index - 1) * width / (3 * scale) };
     return { z: (1 - index) * step, x: 0 };
   };
   const shifted = (points, z, x) => points.map(([a, b, c]) => [a + x, b, c + z]);
@@ -197,7 +208,7 @@ function draw(canvas, parts, prefs) {
       ctx.stroke();
       ctx.restore();
     }
-    if (!solids.length) {
+    if (!solids.length && part.doses.length) {
       const [px, py] = project([x, 0, z]);
       ctx.fillStyle = '#e2e6e2';
       ctx.textAlign = 'center';
@@ -206,15 +217,12 @@ function draw(canvas, parts, prefs) {
     }
     drawPath(shifted(ring(radius, ringTop), z, x), { stroke: '#93a4ba', lineWidth: 2.6 });
     drawPath(shifted(ring(prefs.diameter / 2, ringTop - 0.6), z, x), { stroke: '#474f56' });
-    if (view.preset !== 'top') {
-      const [px, py] = project([0, 0, z]);
-      ctx.fillStyle = modelColor;
-      ctx.textAlign = 'left';
-      ctx.font = '650 13px system-ui';
-      ctx.fillText(part.code, px + radius * scale + 9, py + 4);
-    }
   }
   if (view.preset !== 'top') {
+    // Keep the labels separated even when rotating toward the end cap.
+    const spacing=Math.max(36,Math.cos(elevation)*step*scale);
+    const left=origin[0]+radius*scale+12;
+    parts.forEach((p,i)=>label(p,left,origin[1]+(i-1)*spacing-3,width-left,'left'));
     const z = step + ringTop + 3;
     const loop = Array.from({ length: 35 }, (_, i) => [
       right[0] * 3 * Math.cos((i * Math.PI) / 17),
@@ -225,10 +233,7 @@ function draw(canvas, parts, prefs) {
   } else {
     for (const [index, part] of parts.entries()) {
       const [x, y] = project([location(index).x, 0, 0]);
-      ctx.fillStyle = modelColor;
-      ctx.textAlign = 'center';
-      ctx.font = '650 11px system-ui';
-      ctx.fillText(part.code, x, y + radius * scale + 20);
+      label(part,x,y+radius*scale+21,width/3-10,'center');
     }
   }
 }
@@ -245,21 +250,21 @@ export function carryMarkup() {
     <div class="segment" role="group" aria-label="Container view">${Object.keys(presets)
       .map((key) => `<button data-view="${key}">${key[0].toUpperCase() + key.slice(1)}</button>`)
       .join('')}</div>
-    <canvas id="pill-model" class="model" aria-label="Three-compartment pill container cutaway" role="img">Use the compartment list for capsule quantities and fit.</canvas>
+    <canvas id="pill-model" class="model" aria-label="Three-compartment pill container" role="img">Use the compartment list for capsule quantities and fit.</canvas>
 
-    <p class="caption center">Drag to rotate · Estimated fit</p>
+    <p class="caption center">Drag to rotate · Fit is estimated</p>
   </div>
   <div class="carry-setup">
     <div class="section-title"><h2>Pack today</h2><p id="carry-count" class="status"></p></div>
     <div id="compartment-list"></div><details id="packing"><summary>Packing checklist</summary><div id="packed"></div></details>
-    <details><summary>Container settings</summary><div class="fields">
-      <label class="field">Internal diameter (mm)<input type="number" data-pref="diameter" min="10" max="32" step=".1"></label>
-      <label class="field">Usable depth (mm)<input type="number" data-pref="depth" min="10" max="42" step=".1"></label>
-      <label class="field">Tyrosine length (mm, assumed)<input type="number" data-pref="tyLength" min="9" max="35" step=".1"></label>
-      <label class="field">Tyrosine width (mm, assumed)<input type="number" data-pref="tyWidth" min="3" max="15" step=".1"></label>
-      <label class="field">Rotation<input id="azimuth" type="range" min="-180" max="180" step="1" value="-35"></label>
-      <label class="field">Elevation<input id="elevation" type="range" min="-90" max="90" step="1" value="16"></label>
-    </div><p class="caption">Estimated from photos, caffeine 19.4 × 6.5 mm, L-theanine 18.9 × 6.7 mm, D3 + K2 10.5 × 6.2 mm and magnesium 20.32 × 8.4 mm. Tyrosine and B-complex dimensions are unverified.</p></details>
+    <details><summary>Container settings</summary><h3>Inside each compartment</h3><div class="fields">
+      <label class="field">Diameter (mm)<input type="number" data-pref="diameter" min="10" max="32" step=".1"></label>
+      <label class="field">Depth (mm)<input type="number" data-pref="depth" min="10" max="42" step=".1"></label>
+      </div><h3>Tyrosine · estimated size</h3><div class="fields"><label class="field">Length (mm)<input type="number" data-pref="tyLength" min="9" max="35" step=".1"></label>
+      <label class="field">Width (mm)<input type="number" data-pref="tyWidth" min="3" max="15" step=".1"></label>
+      </div><div class="angles"><label class="field"><span>Rotation <output id="turn-angle" for="azimuth"></output></span><input id="azimuth" type="range" min="-180" max="180" step="1" value="-35"></label>
+      <label class="field"><span>Elevation <output id="tilt-angle" for="elevation"></output></span><input id="elevation" type="range" min="-90" max="90" step="1" value="16"></label>
+    </div><p class="caption">Fit uses estimated capsule sizes and the internal measurements above.</p></details>
   </div></div>`;
 }
 export function setupCarry(root, getData) {
@@ -268,11 +273,15 @@ export function setupCarry(root, getData) {
     el = root.querySelector('#elevation');
   const repaint = () => {
     const { list, prefs } = getData();
-    draw(canvas, parts(list, prefs), prefs);
+    const model=parts(list,prefs);
+    draw(canvas, model, prefs);
     for (const button of root.querySelectorAll('[data-view]'))
       button.setAttribute('aria-pressed', String(button.dataset.view === view.preset));
     az.value = view.angle;
     el.value = view.elevation;
+    root.querySelector('#turn-angle').value = az.value+'°';
+    root.querySelector('#tilt-angle').value = el.value+'°';
+    canvas.setAttribute('aria-label', (view.preset||'Rotated')+' view. '+model.map(p=>p.level+' '+supplements[p.id].name+' × '+p.doses.length).join(', '));
     for (const input of [az,el]) input.style.setProperty('--fraction', (input.value-input.min)*100/(input.max-input.min)+'%');
   };
   root.addEventListener('click', (event) => {
@@ -287,7 +296,7 @@ export function setupCarry(root, getData) {
   const setAngle = () => {
     view.angle = +az.value;
     view.elevation = +el.value;
-    view.preset = view.exploded ? 'exploded' : 'cutaway';
+    view.preset = '';
     if (!frame)
       frame = requestAnimationFrame(() => {
         frame = null;
@@ -298,11 +307,12 @@ export function setupCarry(root, getData) {
   el.addEventListener('input', setAngle);
   let last;
   canvas.addEventListener('pointerdown', (event) => {
+    if(event.isPrimary===false || event.button!==0)return;
     last = [event.clientX, event.clientY];
     canvas.setPointerCapture(event.pointerId);
   });
   canvas.addEventListener('pointermove', (event) => {
-    if (!last) return;
+    if (!last || !canvas.hasPointerCapture(event.pointerId)) return;
     az.value = ((view.angle + (event.clientX - last[0]) * 0.8 + 540) % 360) - 180;
     el.value = Math.max(-90, Math.min(90, view.elevation + (event.clientY - last[1]) * 0.5));
     last = [event.clientX, event.clientY];
@@ -329,16 +339,16 @@ export function renderCarry(root, list, prefs) {
       const times = doses.map((dose) => time(dose.minute)).join(' · ');
       const fitWarning =
         count && fit.gap < 0.2 ? (fit.gap < 0 ? 'Doesn’t fit in model' : 'Tight fit in model') : '';
-      const sizeNote = count && part.id === 'tyrosine' ? 'Size assumed' : '';
+      const sizeNote = count && part.id === 'tyrosine' ? 'Estimated size' : '';
       return `<section class="compartment" data-compartment="${part.id}">
       <details ${expanded.has(part.id) ? 'open' : ''}>
         <summary>
           <span class="part-label"><strong><i class="swatch" style="--series:var(--graph-${part.id})"></i>${supplements[part.id].name}</strong>
-          <small>${part.level} · ${part.code.split(" · ")[1]} mg${times ? ` · ${times}` : ''}</small>
+          <small>${part.level}${count ? ` · ${part.code.split(' · ')[1]} mg${count>1?' each':''} · ${times}` : ''}</small>
           ${fitWarning || sizeNote ? `<small class="${fitWarning ? 'warning' : 'muted'}">${[fitWarning, sizeNote].filter(Boolean).join(' · ')}</small>` : ''}</span>
           <span class="qty ${count ? 'filled' : ''}" style="--part:var(--graph-${part.id})">${count ? `×${count}` : 'Empty'}</span>
         </summary>
-      <p class="caption">${part.length} × ${part.width} mm${fit.angle ? ' · ' + fit.angle + '° tilt from vertical' : ''}${count && fit.gap >= 0 ? ' · ' + fit.gap.toFixed(2) + ' mm minimum wall clearance' : ''}</p>
+      <p class="caption">${part.id==='tyrosine'?'Estimated size':'Capsule'} · ${part.length} × ${part.width} mm${fit.angle ? ' · ' + fit.angle + '° tilt from vertical' : ''}${count && fit.gap >= 0 ? ' · ' + fit.gap.toFixed(2) + ' mm clearance' : ''}</p>
       </details>
     </section>`;
     })

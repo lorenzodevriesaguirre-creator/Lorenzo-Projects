@@ -1,6 +1,6 @@
 import { bLabel } from './data.js?v=7e';
-import { taken } from './store.js?v=16';
-import { nutritionSum } from './meals.js?v=7e';
+import { taken } from './store.js?v=17';
+import { nutritionSum } from './meals.js?v=17';
 
 // US tables use the boundaries 14–18, 19–30 and 31–50. A pair is male / female.
 const base = {
