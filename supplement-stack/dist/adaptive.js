@@ -1,4 +1,4 @@
-import { mealSchedule } from './meals.js?v=18';
+import { mealSchedule } from './meals.js?v=21n';
 import { plan, planId, entries, TIMES, dayKey, clock, time } from './data.js?v=7e';
 import { buildHydration, defaults, waterTotal, routineDefaults, sweatSummary } from './hydration-plan.js?v=18';
 import { exposure } from './model.js?v=7e';
@@ -92,14 +92,15 @@ export function routine(s, d, record) {
     );
   if (h.wake !== base.wake)
     reasons.push(d.vacation ? 'Morning water follows the vacation wake time.' : 'Morning suggestions start at wake-up. Earlier focus doses need review.');
+  // A separately chosen stack time stays fixed. doseSchedule flags it for
+  // review if a later wake time puts it outside waking hours.
   const breakfastDose = d.vacation
     ? (s.options?.trip?.breakfastDose ?? breakfast)
-    :
-    adaptive &&
-    (changes.breakfast != null ||
-      record.meals.breakfast ||
-      (breakfast !== 355 && !s.prefs.fixedBreakfast) ||
-      h.wake > s.prefs.times.breakfast)
+    : adaptive && !s.prefs.fixedBreakfast &&
+      (changes.breakfast != null ||
+        record.meals.breakfast ||
+        breakfast !== 355 ||
+        h.wake > s.prefs.times.breakfast)
       ? breakfast
       : s.prefs.times.breakfast;
   if (breakfastDose !== base.breakfastDose && ['creatine','b','d3','k2'].some(id=>!d.checks?.[id] && !d.skip?.[id]))

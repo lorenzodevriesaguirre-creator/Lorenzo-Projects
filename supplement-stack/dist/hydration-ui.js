@@ -1,4 +1,4 @@
-import { median } from './analytics.js?v=18';
+import { median } from './analytics.js?v=21n';
 import {
   activities,
   displayMl,

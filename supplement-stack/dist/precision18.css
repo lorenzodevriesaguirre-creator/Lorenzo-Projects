@@ -26,6 +26,8 @@
 #nutrition #nt-total .profile-bits:has(>div:only-child)>div{display:flex;flex-direction:row;align-items:center;gap:12px}
 #nutrition #nt-total .profile-bits:has(>div:only-child)>div>*{font-size:.91rem;margin:0}
 #nutrition .food-profile>details>summary{min-height:46px}
+#nutrition .nopen .coverage-pair,#nutrition .food-profile .coverage-counts{display:flex;flex-wrap:wrap;gap:0 .9em}
+#nutrition .food-profile .coverage-counts{margin:4px 0 1px;font-size:.82rem;font-weight:500;color:var(--muted);font-variant-numeric:tabular-nums;line-height:1.45;text-wrap:balance}
 #nutrition .food-profile .profile-gap{font-size:.86rem;line-height:1.45;margin:6px 0 10px;overflow-wrap:anywhere}
 #nutrition .food-profile .nmoisture{line-height:1.4}
 #nutrition .meal-evidence{column-gap:10px;row-gap:0;line-height:1.35}
@@ -176,3 +178,211 @@
 #nutrition .measure-line+.nline{gap:8px;flex-wrap:wrap;margin-bottom:10px}
 #nutrition .measure-line+.nline button{min-width:5.1rem}
 @container phone-frame (max-width:22rem){#nutrition .measure-line{grid-template-columns:minmax(0,1fr)}}
+
+/* Text enlargement on compact screens. Keep labels, values and units together
+   while switching dense controls to a second row when they no longer fit. */
+#nutrition .ntabs button {font-size:.9rem;line-height:1.25}
+#nutrition .composer #nt-desc:focus-visible {outline:2px solid var(--accent);outline-offset:3px}
+#nutrition .nmeal .nopen span b {font-size:1em}
+#nutrition .nmoisture {font-size:.82rem}
+#nutrition .portion-line input[data-qty] {width:clamp(5rem,7ch + 1.25rem,100%);max-width:100%;padding-inline:5px}
+@container phone-frame (max-width:19rem) {
+  #home .progress {gap:6px}
+  #home .progress>button {padding-inline:var(--pad)}
+  #app #timeline .day-bar .segment, #app #carry .carry-model .segment {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px
+  }
+  #app #carry .carry-model .segment button {min-height:44px;padding-inline:4px}
+  #sheet>.section-title:first-child h2 {min-width:0;overflow-wrap:anywhere;text-wrap:balance}
+  #app #nutrition .nut-filters .nfields, #nutrition .slot-select, #nutrition .eaten,
+  #nutrition .nfields, #nutrition .find-tools {
+    grid-template-columns:minmax(0,1fr)
+  }
+  #nutrition .find-tools {display:grid}
+  #nutrition .eaten label,#nutrition .slot-select label {width:100%}
+  #nutrition .eaten #nt-actual {width:100%}
+  #nutrition .nut-filters select,#nutrition .nfields select,#nutrition .nut-search #nt-nutquery,
+  #nutrition :is(.nbox,.slot-select,.eaten,.find-tools,.pair) :is(input:not([type=checkbox],[type=file]),select),
+  #sheet .field :is(input,select),#settings .field :is(input,select),#carry .field input,#settings #stock input {
+    font-size:max(16px,1rem);height:max(46px,2.1rem);min-width:0;max-width:100%
+  }
+  #app :is(#carry,#settings) .fields,
+  #sheet :is(#drink-form,#meal-form,#activity-form,#dose-form,#move-form,#training-form) .fields {
+    grid-template-columns:minmax(0,1fr)
+  }
+  #settings .group #stock .stock-row {grid-template-columns:1fr;gap:6px}
+  #settings .group #stock input {width:100%;text-align:left}
+  #nutrition #nt-pair {flex-wrap:wrap;gap:8px}
+  #nutrition #nt-pair #nt-pin {width:100%}
+  #nutrition .primary,#nutrition .eaten button,#nutrition .find-tools button,
+  #nutrition .portion-line label,#nutrition .portions .portion-name small,
+  #nutrition .other-actions button,#nutrition .nlist b {font-size:.9rem}
+  #nutrition .nmeal .nopen:has(.entry-action) {display:grid;grid-template-columns:auto minmax(0,1fr);align-items:start;row-gap:4px}
+  #nutrition .nmeal .entry-action {grid-column:2;justify-self:start}
+  #nutrition .log-actions {grid-template-columns:repeat(2,minmax(0,1fr))}
+  #nutrition .log-actions button {height:auto;line-height:1.3;padding-block:9px}
+  #nutrition .log-actions [data-do=add] {grid-column:1/-1}
+  #nutrition .portions .portion-name {flex-basis:100%;padding-bottom:3px}
+  #nutrition .portions .portion-line label {width:100%;justify-content:flex-start;padding-bottom:9px}
+  #nutrition .portions .portion-line input[data-qty] {flex:1;min-width:0}
+  #hydration #h-plot .h-legend {grid-template-columns:1fr}
+  #hydration #h-plot .water-key .h-key {text-wrap:pretty}
+  #hydration #source-bars .h-source .h-key {grid-template-columns:10px minmax(0,1fr) auto;gap:1px 6px;padding-block:5px}
+  #hydration #source-bars .h-source .h-key span {grid-column:2/-1}
+  #hydration #source-bars .h-source .h-key b {grid-column:2}
+}
+@container phone-frame (max-width:15rem) {
+  #nutrition .day-nav+.diary-energy, #nutrition #nt-total .diary-energy {
+    grid-template-columns:minmax(0,1fr) min(24%,2.8rem);gap:6px 8px
+  }
+  #nutrition .diary-energy .energy-count {grid-area:1/1;justify-self:start;align-items:baseline;flex-flow:row wrap;column-gap:6px}
+  #nutrition .diary-energy .energy-count b {font-size:1.16rem}
+  #nutrition .diary-energy .energy-count small,#nutrition #nt-total .energy-count small {text-align:left;max-width:100%;flex-basis:100%}
+  #nutrition .diary-energy .macro-ring {grid-area:1/2}
+  #nutrition .diary-energy .energy-facts {grid-area:2/1/auto/-1}
+  #nutrition .diary-energy .energy-facts>div {column-gap:6px}
+  #nutrition .nmeal:has(.nquick) {flex-wrap:wrap}
+  #nutrition .nmeal:has(.nquick) .nopen {flex-basis:100%}
+  #nutrition .nmeal button.nquick {margin:0 0 10px auto}
+  #hydration #water-summary .water-stats {grid-template-columns:1fr;gap:8px}
+  #hydration #water-summary .water-stats>div {line-height:1.32}
+}
+
+/* Wrapped selections snap across rows. Change the label at the same instant. */
+@container phone-frame (max-width:19rem) {
+  #app #timeline .day-bar .segment button, #nav button {transition-property:opacity}
+}
+@container phone-frame (max-width:13rem) {
+  #app #analysis-tabs button, #app #nutrition .ntabs button {transition-property:opacity}
+}
+/* A fixed 520px dock and 155px ring cannot accommodate enlarged desktop type. */
+@media(min-width:740px) {
+  #nav {width:min(100%,32.5rem);max-width:100%}
+  #nutrition .diary-energy .macro-ring {max-width:9.7rem}
+}
+
+/* Display large text in two value columns. Keep the same native table cells
+   and explicit table roles on WebKit when the row layout changes. */
+@container phone-frame (max-width:17.8rem) {
+  #app table.dose-summary, #app table.dose-summary :is(thead,tbody) {display:block}
+  #app .dose-summary tr {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:3px 10px;
+    padding:10px 0;border-bottom:1px solid var(--line)
+  }
+  #app table.dose-summary :is(td,th) {
+    padding:0;border:none;text-align:left;line-height:1.28;overflow-wrap:anywhere
+  }
+  #app .dose-summary :is(td,th):first-child {grid-column:1/-1}
+  #app .dose-summary td:first-child {color:var(--muted);font-size:.92em}
+  #app table.dose-summary :is(td,th):last-child {text-align:right}
+}
+
+@container phone-frame (max-width:19rem) {
+  #sheet[open] .section-title #sheet-title {font-size:1.04rem;line-height:1.22}
+  #nutrition[data-view=profile] .profile-box .nline {white-space:normal;overflow-wrap:anywhere}
+  #nutrition .profile-box>label {grid-template-columns:minmax(0,1fr);min-width:0}
+  #nutrition .profile-box #nt-system {font-size:clamp(16px,6vw,1rem)}
+  #nutrition .energy-count {justify-content:flex-start}
+  #app #nutrition button.primary,#nutrition .nbox .nline button {font-size:.9rem;height:auto;line-height:1.25;padding-block:10px}
+  #settings .notes .totals div,#analytics .profile .totals div {display:grid;grid-template-columns:1fr;gap:3px}
+  #settings .notes .totals dd,#analytics .profile .totals dd {white-space:normal;text-align:left;margin:0}
+  #kinetics #dose-tracks .track-scale {padding-left:0}
+}
+
+/* On wider windows the content column is narrower than the page. Allow
+   control text to scale and use the available column for both filters. */
+@media(min-width:740px) {
+  #nutrition .nut-filters {grid-template-columns:repeat(auto-fit,minmax(min(100%,18rem),1fr))}
+  #nutrition .nut-filters #nt-nutquery,#nutrition .nut-filters select,
+  #nutrition :is(.nbox,.slot-select,.eaten,.find-tools) :is(input:not([type=checkbox],[type=file]),select),
+  #settings .field :is(input,select),#sheet .field :is(input,select),#carry .field input {
+    font-size:max(16px,1rem);height:max(46px,2.1rem);min-width:0
+  }
+  #nutrition .eaten {grid-template-columns:minmax(7.25rem,auto) minmax(0,1fr)}
+  #nutrition .eaten input {width:100%}
+  #app #nutrition button.primary {font-size:1rem;min-height:max(48px,2.1rem)}
+  #nutrition .profile-box>label {grid-template-columns:minmax(0,1fr)}
+}
+@container phone-frame (max-width:19rem){
+  #nutrition .nbox :is(.nline,summary),#nutrition .review-heading+details>summary,
+  #nutrition .nbox .portion-info small {font-size:.87rem}
+  #nutrition .diary-energy .energy-count {justify-content:flex-start;text-align:left}
+  /* Allow enlarged numbers and their units to share a full line. */
+  #nutrition #nt-total .profile-bits:not([hidden]){grid-template-columns:minmax(0,1fr);row-gap:4px}
+  #nutrition #nt-total .profile-bits>div {flex-direction:row;align-items:baseline;flex-wrap:wrap;gap:0 8px}
+  #nutrition #nt-total .profile-bits b {margin:0;margin-inline-start:auto;text-align:end}
+  #nutrition .nut-filters :is(#nt-filter,#nt-mode) {height:max(46px,2rem)}
+}
+#nutrition .nbox.composer:has(#nt-desc:focus-visible) {border-color:var(--line)}
+
+/* Let chart coordinates fill the same rectangle used for tapping and dragging. */
+#kinetics svg.chart.compact {height:auto}
+#hydration #h-plot .h-legend>.h-key {align-self:start;text-wrap:wrap;padding-inline:4px}
+#hydration #h-plot .h-legend>.h-key>[role=img] {flex:1 1 0%;min-width:0;text-wrap:wrap}
+#hydration #h-plot .h-legend>.h-key i {margin-right:2px}
+@media(min-width:800px) {
+  #home .columns :is(.next-title,.later-title) {min-height:44px;margin-block:15px 7px}
+  body[data-page=carry] main:has(#trip-kit:not([hidden])) {max-width:760px}
+}
+
+/* A number input with a percentage limit reserves its intrinsic width in WebKit. */
+@container phone-frame (width > 19rem) {
+  #nutrition .portions .portion-line label {width:fit-content;min-width:0;flex:0 0 auto}
+  #nutrition .portions .portion-line input[data-qty] {width:max(5rem,7ch + 1.25rem);min-width:0;max-width:none}
+  #nutrition .portions .portion-name {min-width:0}
+}
+#nutrition #nt-name:not(:focus) {border-radius:0;box-shadow:inset 0 -1px var(--line)}
+
+/* Unknown quantities have a broken guide. Known zero retains the full empty track.
+   A double line keeps the two sources distinguishable even in greyscale. */
+#nutrition .nut-section .nut-total:has(>strong.unreported)+.nut-track {
+  background:none;height:1px;border-top:1px dashed var(--edit-line);border-radius:0;margin-top:9px
+}
+#nutrition .nut-section .nut-track i+i {display:flex;align-items:center}
+#nutrition .nut-section .nut-track i+i::before {content:"";width:100%;height:1px;background:var(--surface)}
+#nutrition .nut-key span+span::before {
+  background:transparent;height:.5em;width:.85em;border-block:.2em solid var(--accent);
+  border-radius:1px;box-sizing:border-box
+}
+:root[data-theme=light] #nutrition {--edit-line:color-mix(in srgb,var(--muted) 78%,var(--line))}
+:root[data-theme=dark] #nutrition {--edit-line:color-mix(in srgb,var(--muted) 46%,var(--line))}
+#nutrition:is([data-view=label],[data-view=lookup],[data-view=scan]) :is(input,select,textarea):not([hidden],[type=checkbox],[type=file],:user-invalid,:focus),
+#nutrition :is(.portion-line input[data-qty],#nt-actual,#nt-pin):not(:focus,:user-invalid) {
+  outline:1px solid var(--edit-line);outline-offset:-1px;border-color:transparent
+}
+#nutrition #nt-status:not(:empty) {border-inline-start:3px solid var(--warning);border-radius:4px 10px 10px 4px}
+
+
+/* Keep Glacier's established accent and water meanings. */
+:root[data-theme=light] {
+  --bg:#eef4f6;--accent:#006557;--aqua:#204da4;--warning:#87430b;--line:#d4e0e6;
+}
+:root[data-theme=dark] {
+  --bg:#0a1015;--surface:#172129;--aqua:#82afff
+}
+
+/* Keep each ingredient's disclosure attached to its name at compact widths. */
+#nutrition .portion-name>span {display:flex;align-items:baseline;gap:5px}
+#nutrition .portion-name>span>svg {flex:none;align-self:center}
+#nutrition .portion-name small {text-wrap:pretty}
+@media(max-width:539px) {
+  #nutrition .meal-evidence:has(>a+a)>small {flex-basis:100%}
+  #nutrition .meal-evidence a {min-height:44px}
+}
+/* Save space above Log on short phones without shrinking text or controls. */
+@media(max-width:430px) and (max-height:760px) {
+  #nutrition[data-view=edit] .review-meta {padding-block:2px}
+  #nutrition[data-view=edit] .nwarn.question {margin-block:8px;padding-block:8px}
+  #nutrition[data-view=edit] .eaten {margin-top:8px}
+}
+
+/* Use the available width when the code, amount and units grow with text. */
+#nutrition #nt-pair {display:flex;flex-wrap:wrap}
+#nutrition #nt-pair label {flex:1.65 1 9rem;min-width:0}
+#nutrition #nt-pair #nt-pin {flex:1 1 7.5rem;min-height:44px}
+#nutrition #nt-status:has(.cafe-dose)>small {font-size:.8125rem;line-height:1.4;text-wrap:pretty}
+#nutrition .cafe-dose label {flex-basis:8rem;font-size:.875rem;flex-wrap:nowrap}
+#nutrition .cafe-dose .nchip {font-size:.875rem;line-height:1.3;padding:9px 12px}
+#nutrition .cafe-dose input {font-variant-numeric:tabular-nums}
+
+#nutrition #nt-status:has(.cafe-dose)>select {font-size:max(16px,.875rem);padding-inline:8px}

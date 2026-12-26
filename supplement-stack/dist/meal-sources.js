@@ -1,15 +1,16 @@
+import {localOnly} from './dining-language.js?v=21u';
 import {indusBowl} from './indus.js?v=18c';
-import {officialPackage,visualPackage,weighedPackage} from './package-match.js?v=18';
-import {packageSentence,packageMarkets} from './package-portions.js?v=18';
-import {officialDrink} from './evidence.js?v=18';
+import {officialPackage,visualPackage,weighedPackage} from './package-match.js?v=21u';
+import {packageSentence,packageMarkets} from './package-portions.js?v=21u';
+import {officialDrink} from './evidence.js?v=21u';
 import {resolveOrder,mentionedChains} from './restaurants.js?v=18';
-import {mealFor} from './order-review.js?v=18';
-import {localReview} from './resolver.js?v=18';
-import {refreshSources} from './food-web.js?v=18c';
-import {compatible,exactFood,fill} from './composition.js?v=18';
-import {vitamins,minerals} from './references.js?v=18';
-import {badPanel} from './label.js?v=18';
-import {localDining} from './philippines.js?v=18';
+import {mealFor} from './order-review.js?v=21s';
+import {localReview} from './resolver.js?v=21u';
+import {refreshSources} from './food-web.js?v=21u';
+import {compatible,exactFood,fill} from './composition.js?v=21u';
+import {vitamins,minerals} from './references.js?v=21n';
+import {badPanel} from './label.js?v=21u';
+import {localDining} from './philippines.js?v=21u';
 
 const clean=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/\s+/g,' ').trim();
 const keys=new Set([...vitamins,...minerals,'choline','ala','la','epa','dha','tryptophan','trp','his','ile','leu','lys','met','phe','thr','val','fiber','sat','mono','poly','retinol']);
@@ -189,6 +190,46 @@ export function artworkMeal(photos,description=''){
   }
   return mealFor(items,raw?'Check each package against the photo.':'One full package is shown for review. Adjust the amount you ate.');
 }
+// US means apply to an unaltered single USDA SR preparation only. A volume,
+// product, manually corrected or inferred profile cannot establish this identity.
+async function iodineReference(item){
+  if(!/^(\d{5})$/.test(item.code)||typeof item.source!=='string'||
+     !item.source.startsWith('USDA SR Legacy · '+item.code+' · ')||
+     !Number.isFinite(item.grams)||item.grams<=0||item.grams>20000||
+     !item.values||Object.hasOwn(item.values,'iodine')||
+     item.basisUnit||item.ml!=null||item.servings!=null||item.spelling||item.match||item.brand||
+     item.restaurant||item.menu||item.package||item.product||item.label||item.referenceOnly||item.receipt||
+     item.verifiedColumn||item.noAutoMatch||item.modified||item.ingredients||item.confirmed||item.unconfirmed||
+     ['estimated','manual','scanned','printed','typed','traces','upperBounds','unquantified',
+      'calculated','conflicts','confirmedKeys'].some(k=>item[k]&&(!Array.isArray(item[k])||item[k].length)))return item;
+  const {usIodine}=await import('./us-iodine.js?v=20n');
+  const sample=usIodine(item.code,item.source.split(' · ').slice(2).join(' · '));
+  if(!sample)return item;
+  // Require all original fields, including zero, to match their source.
+  const base=await exactFood(item.code,true);
+  if(!base||base.source!==item.source||base.code!==item.code||
+     Object.keys(base.values).length!==Object.keys(item.values).length||
+     !Object.keys(base.values).every(k=>item.values[k]===base.values[k]))return item;
+  const {min,max,n,iodine,url,source,description,dbId}=sample;
+  return {...item,values:{...item.values,iodine},estimated:['iodine'],
+    match:{method:'US sample mean',name:description,code:'iodine'+dbId,keys:['iodine'],url,
+      source:source+' · '+n+' samples · '+min+'–'+max+' µg/100 g observed',
+      observed:{iodine:{min,max,n,unit:'µg/100 g'}}}};
+}
+
+// Search results are new catalogue entries. Apply the same per-100 g evidence
+// as direct weighed input, without reinterpreting a query as the food identity.
+export async function searchReferences(item){
+ if(!/^\d{5}$/.test(item?.code)||typeof item.source!=='string'||typeof item.name!=='string'||
+    item.providerEstimate||item.edited||item.published||item.partial||item.source!=='USDA SR Legacy · '+item.code+' · '+
+      (item.note?.startsWith?.('Weighed · ')?item.note.slice('Weighed · '.length):item.name)||
+    item.note!=null&&!item.note?.startsWith?.('Weighed · '))return item;
+ const enriched=await iodineReference(item);
+ try{
+   const {referenceGaps}=await import('./trace-food.js?v=20j');
+   return await referenceGaps(enriched,exactFood,true);
+ }catch{return enriched}
+}
 export async function finishSources(meal,options={}){
   if(!meal?.items?.length)return meal;
   const sourced=await refreshSources(meal,options);
@@ -197,10 +238,11 @@ export async function finishSources(meal,options={}){
   const items=await Promise.all(sourced.items.map(async item=>{
     try{
       if(item.restaurant){
-        const {menuNutrients}=await import('./menu-nutrients.js?v=18c');
+        const {menuNutrients}=await import('./menu-nutrients.js?v=21n');
         return await menuNutrients(item);
       }
-      if(!item.published&&!item.barcode&&!item.providerEstimate)return item;
+      if(!item.published&&!item.barcode&&!item.providerEstimate)
+        return sourced.review?.local?await iodineReference(item):item;
       return await packageProfile(item);
     }catch{return item}
   }));
@@ -286,6 +328,7 @@ function conflictingSource(text){
 export async function directReview(text,options={}){
   if(typeof text!=='string'||!text.trim()||text.length>1500)return;
   if(/^\s*(?:i (?:bought|purchased)|ho comprato|ho acquistato)\b/iu.test(text))return;
+  if(localOnly(text))options={...options,online:false};
   const disputed=conflictingSource(text);
   if(disputed)return disputed;
   const bowl=bowlReview(text);
@@ -293,12 +336,52 @@ export async function directReview(text,options={}){
   const order=resolveOrder(text)||packagedOrder(text);
   let result=order?.length?mealFor(order):undefined;
   if(!result)result=await localVenue(text);
+  // Normalize only full-width number and unit glyphs. Preserve vulgar
+  // fractions (NFKC could turn 1½ into 11⁄2) until the portion parser.
+  const weighedText=text.replace(/[０-９ＧｇＯｏＺｚ．＋]/gu,ch=>ch.normalize('NFKC')).replace(/　/gu,' ');
+  if(!result&&/(?:ounces?|oz|オンス)/iu.test(weighedText)){
+    const {ambiguousDrinkOunces}=await import('./drink-units.js?v=20n');
+    if(ambiguousDrinkOunces(weighedText))return {name:'',items:[],
+      review:{local:true,searched:false,links:[],question:'Is the drink in fluid ounces or ounces by weight? You can enter ml or g instead.'}};
+  }
+  // Prefer a qualified MEXT drink or bread over an English alias into a
+  // US recipe. Do not displace a product, menu or mixed-food order.
+  if(!result&&!options.productsOnly&&/\d/.test(weighedText)&&/[ぁ-龯ァ-ヿ]/u.test(text)&&!mentionedChains(text).length){
+    const {bakeryFallback}=await import('./bakery-adapter.js?v=21u');
+    result=await bakeryFallback(weighedText,exactFood,'JP');
+  }
   if(!result&&!options.productsOnly)result=await localReview(text);
   if(!result&&!options.productsOnly&&!mentionedChains(text).length){
-    const {householdReview}=await import('./household.js?v=18c');
-    result=await householdReview(text);
+    if(/\d\s*(?:kg|g|grammi)\b/iu.test(text.normalize('NFKC'))){
+      const {regionalReview}=await import('./regional-table.js?v=20n');
+      result=regionalReview(text);
+    }
+    if(!result){
+      const {householdReview}=await import('./household.js?v=21u');
+      result=await householdReview(text);
+    }
+    if(!result&&/\d/.test(weighedText)){
+      const {bakeryFallback,drinkByVolume}=await import('./bakery-adapter.js?v=21u');
+      result=await bakeryFallback(weighedText,exactFood)||await drinkByVolume(weighedText,exactFood);
+      options.signal?.throwIfAborted();
+    }
+    // Only use the interactive choice after an offline or unsuccessful lookup.
+    // No part of this local normalization becomes a search query.
+    // This normalized text must never be placed in a web or model request.
+    if(!result&&!options.skipVenueVolume&&(options.allowRecipe||options.online===false)&&
+       (/\d *ml\b/iu.test(weighedText)||options.cafePrompt)){
+      const {venueIntent}=await import('./dining-language.js?v=21u');
+      const typed=weighedText.replace(/\b([1-9]\d{1,3})(?=ml\b)/giu,'$1 ');
+      const venue=venueIntent(typed);
+      if(venue?.kind==='venue'&&venue.area){
+        const candidate=await cafeAtVenue(typed,venue,options.signal,!!options.cafePrompt);
+        if(candidate?.items?.some(x=>x.ml>0)||options.cafePrompt&&
+           (candidate?.cafeChoice||candidate?.review?.question&&!candidate.items.length||
+            candidate?.items?.length&&candidate.items.every(x=>x.inputUnit==='g')))return candidate;
+      }
+    }
     if(!result&&(options.allowRecipe||options.online===false||globalThis.navigator?.onLine===false)){
-      const {ordinaryRecipe}=await import('./ordinary-recipes.js?v=18');
+      const {ordinaryRecipe}=await import('./ordinary-recipes.js?v=21u');
       result=await ordinaryRecipe(text);
     }
   }
@@ -322,5 +405,107 @@ export async function directReview(text,options={}){
       result.items[i]={...exact[0],servings:x.servings};
     }
   }
-  return finishSources(result,options);
+  const resolved=await finishSources(result,options);
+  if(!resolved.review?.local||resolved.review.estimated||resolved.menuChoices||
+      !resolved.items.some(x=>x.note?.startsWith('Weighed · ')&&x.source?.startsWith('USDA SR Legacy · ')))return resolved;
+  try{
+    const {referenceGaps}=await import('./trace-food.js?v=20j');
+    const items=await Promise.all(resolved.items.map(item=>referenceGaps(item,exactFood)));
+    options.signal?.throwIfAborted();
+    return {...resolved,items};
+  }catch{
+    options.signal?.throwIfAborted();
+    return resolved;
+  }
+}
+
+// Only after an unresolved venue search and an unavailable model. Require
+// the original, unmodified food phrase. Never use a stripped lookup token to
+// infer a weight, dairy content, ingredient omission or consumed fraction.
+export async function cafeAtVenue(caption,intent,signal,offer=false){
+  signal?.throwIfAborted();
+  if(intent?.kind!=='venue'||!intent.area||!intent.venue||typeof caption!=='string'||
+      caption.length>240||mentionedChains(caption).length||localOnly(caption))return;
+  const text=caption.normalize('NFKC').trim().replace(/[.!。]+$/u,'').replace(/[‘’]/gu,"'");
+  const counter=text.match(/^i (?:went to|stopped at) ([^.;!?]{3,72})\. i (?:had|ate|got|drank|ordered) ([^.;!?]{2,106})$/iu);
+  const italian=offer&&text.match(/^(?:da|al|alla|presso) (.{2,72}?)\s*,? (?:ho )?(?:preso|mangiato|bevuto|ordinato) (.{2,100})$/iu);
+  const tail=text.match(/^(?:(?:i|we) (?:had|drank|ate|got|ordered) |(?:ho|abbiamo) (?:preso|mangiato|bevuto|ordinato) )?(.{2,106}?) (?:at|from|da|al|alla|presso) (.+)$/iu);
+  const first=text.match(/^(?:at |from |i went to )?(.{2,72}?)(?:,? (?:and )?(?:i )?(?:had|drank|ate|got|ordered) |: )(.{2,100})$/iu);
+  const japanese=text.match(/^(.{2,54}?)で([^。、]{2,60}?)(?:を(?:食べた|飲んだ|食べました|飲みました|注文した|注文しました))?$/u);
+  const [raw,venue]=italian?[italian[2],italian[1]]:counter?[counter[2],counter[1]]:tail?[tail[1],tail[2]]:first?[first[2],first[1]]:japanese?[japanese[2],japanese[1]]:[];
+  const norm=s=>s.toLowerCase().replace(/[‘’]/gu,"'").replace(/\s+/gu,' ').trim();
+  if(!raw||![intent.venue+' in '+intent.area,intent.venue+', '+intent.area,
+    intent.venue+' a '+intent.area,intent.area+'の'+intent.venue].some(x=>norm(x)===norm(venue)))return;
+  // A measured order for several diners is not a personal intake.
+  // Test the sentence subject, not a word in the venue or product name.
+  if(tail&&/^(?:we (?:had|drank|ate|got|ordered)|abbiamo (?:preso|mangiato|bevuto|ordinato)) /iu.test(text)){
+    if(offer)return {name:'',items:[],review:{local:true,searched:false,links:[],
+      question:'Which items did you have, and how much of each?'}};
+    return;
+  }
+  const food=raw.replace(/^(?:an?|un|una|one) (?=[\p{L}\d])/iu,'');
+  const {bakeryFallback,drinkByVolume}=await import('./bakery-adapter.js?v=21u');
+  const beverage=await drinkByVolume(food,exactFood);
+  if(beverage){
+    signal?.throwIfAborted();
+    beverage.review.assumption='No verified menu nutrition. Using your volume and a US survey recipe.';
+    return beverage;
+  }
+  let meal=await bakeryFallback(food,exactFood);
+  if(!meal&&/\d *ml\b/iu.test(food)){
+    // A measured drink must not swallow an accompanying snack. Use the
+    // whole written order or ask for the missing quantity, never half a bill.
+    const parts=food.split(/\s+(?:and|plus|e)\s+|\s*\+\s*|,\s+/iu)
+      .map(s=>s.replace(/^(?:an?|un|una|one) (?=\d)/iu,''));
+    if(parts.length>=2&&parts.length<=3&&parts.every(s=>
+      /^(?:[1-9]\d{0,3} *(?:g|ml) +\p{L}.*|\p{L}.*? [1-9]\d{0,3} *(?:g|ml))$/iu.test(s))){
+      const pieces=[];
+      for(const s of parts){
+        const one=/\d *ml\b/iu.test(s)?await drinkByVolume(s,exactFood):await bakeryFallback(s,exactFood);
+        signal?.throwIfAborted();
+        if(one?.items?.length!==1)return;
+        pieces.push(one.items[0]);
+      }
+      return {name:pieces.map(x=>x.name).join(' + '),items:pieces,
+        review:{local:true,estimated:true,searched:false,links:[...new Set(pieces.map(x=>x.url).filter(Boolean))],
+          assumption:'No verified menu nutrition. Drink weights and nutrients use food table estimates.',
+          question:'Check the recipe and extras for each item.'}};
+    }
+  }
+  if(!meal){
+    // Split only between independently measured foods. An incomplete
+    // order must never silently lose its second item or split a single
+    // measured portion among guesses. Keep each original food's source.
+    const parts=food.split(/\s+(?:and|plus|e|et|y|und|&)\s+|\s*\+\s*|,\s+|(?<=g)と(?=\d)/iu)
+      .map(p=>p.replace(/^(?:an?|un|una|one) (?=\d)/iu,''));
+    if(parts.length>=2&&parts.length<=3&&parts.every(p=>
+       /^(?:\d+(?:\.\d+)?\s*g(?: +|(?=[ぁ-龯ァ-ヿ]))\p{L}.*|\p{L}.*? \d+(?:\.\d+)?\s*g)$/iu.test(p))){
+      const entries=[];
+      for(const p of parts){
+        signal?.throwIfAborted();
+        const piece=await bakeryFallback(p,exactFood);
+        if(!piece?.items?.length)return;
+        entries.push(piece);
+      }
+      meal={name:entries.map(e=>e.name).join(' + '),items:entries.flatMap(e=>e.items),
+        review:{...entries[0].review,links:[...new Set(entries.flatMap(e=>e.review.links))]}};
+    }
+  }
+  signal?.throwIfAborted();
+  if(meal){
+    meal.review.question='Estimated from the weights you entered. Check the recipe and any extras.';
+    meal.review.assumption='No verified menu nutrition. Used a food composition table for the same type of food.';
+    meal.items=meal.items.map(x=>({...x,note:'Café estimate · '+x.note.replace(/^Estimate · /u,'')}));
+    return meal;
+  }
+  if(offer&&!/\b(?:we|our|shared|split|abbiamo|diviso)\b|シェア|分け/iu.test(text)){
+    const {cafeChoice}=await import('./bakery-adapter.js?v=21u');
+    const choice=await cafeChoice(raw,exactFood,signal);
+    signal?.throwIfAborted();
+    if(choice)return choice;
+  }
+  const {cafeQuestion}=await import('./cafe-question.js?v=20n');
+  signal?.throwIfAborted();
+  const question=cafeQuestion(food);
+  if(question)return {name:'',items:[],review:{local:true,searched:false,links:[],question}};
 }

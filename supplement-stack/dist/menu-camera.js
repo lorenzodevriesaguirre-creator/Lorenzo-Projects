@@ -1,8 +1,8 @@
 // Small optical pass for menu boards. Work on detached copies. A contrast
 // pass is useful for bright type on dark panels. These strings are used
 // for dish names only and never for reading nutrition quantities.
-import {withReader} from './recognition.js?v=18c';
-import {menuReview} from './order-review.js?v=18';
+import {withReader} from './recognition.js?v=21u';
+import {menuReview} from './order-review.js?v=21s';
 import {mentionedChains} from './restaurants.js?v=18';
 function sample(src,width,fraction=1,bright=false){
   const c=document.createElement('canvas');

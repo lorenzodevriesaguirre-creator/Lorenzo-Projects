@@ -1,5 +1,12 @@
 import {time} from './data.js?v=7e';
 export const when=m=>time(m)+(m>=1440?' +1d':'');
+// A time input loses the calendar day. Keep an untouched stored minute even if
+// the bedtime setting has since changed. A new time still needs a future check.
+export function entryMinute(raw, endOfDay, overnight, previous) {
+  if (!Number.isInteger(raw) || raw >= 1440) return raw;
+  if (Number.isInteger(previous) && previous % 1440 === raw) return previous;
+  return overnight && raw + 1440 <= endOfDay ? raw + 1440 : raw;
+}
 export function csv(name,rows){
   const escape=x=>{
     let s=String(x??'');

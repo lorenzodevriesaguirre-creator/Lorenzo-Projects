@@ -1,7 +1,7 @@
 // Unweighed, generic dishes only. The caller decides whether offline fallback
 // is appropriate. Weights are recipe inputs, not the weight after cooking.
 // See tools/ordinary-recipes.md for portions, conversions and substitutions.
-import {exactFood} from './composition.js?v=18';
+import {exactFood} from './composition.js?v=21u';
 
 const recipes={
   tomato:{

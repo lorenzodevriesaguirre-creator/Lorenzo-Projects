@@ -1,7 +1,7 @@
 // Same-origin checks of fixed, public publisher records. A meal never
 // leaves the device through this interface. Cache records by public ID.
 import {directory} from './publisher-index.js?v=18';
-import {badPanel} from './label.js?v=18';
+import {badPanel} from './label.js?v=21u';
 import italyRows,{italyDescriptors} from './italy-data.js?v=18';
 import {italianSources} from './italian-web.js?v=18';
 const italy=italianSources(italyRows,italyDescriptors);

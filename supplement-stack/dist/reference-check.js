@@ -3,7 +3,7 @@
 // Do not use the display name of a candidate as proof of identity. The parser
 // may already have replaced it with the user-facing ingredient name.
 import {references} from './food-guide.js?v=7e';
-import {exactFood} from './composition.js?v=18';
+import {exactFood} from './composition.js?v=21u';
 
 const id=x=>String(x||'').replace(/^fdc(?=\d{7}$)/,'');
 const text=s=>String(s||'').normalize('NFKC').replace(/([a-z0-9])([A-Z])/g,'$1 $2')

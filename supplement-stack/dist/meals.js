@@ -62,6 +62,38 @@ export function portionFactor(x){
   const amount=serving?x.servings:x.basisUnit==='ml'?x.ml:x.grams;
   return Number.isFinite(amount)&&amount>0?amount/(serving?1:100):NaN;
 }
+// A manual change replaces evidence for one field only. The source for
+// every neighbouring field, including a printed zero, must remain intact.
+export function correctValue(item,key,stored){
+  if(typeof key!=='string'||!/^[a-z][a-z0-9]*$/i.test(key)||!item?.values||
+     (stored!==null&&(!Number.isFinite(stored)||stored<0||stored>=1e10)))return false;
+  if(stored===null)delete item.values[key];
+  else item.values[key]=stored;
+  const forget=(obj,k)=>{
+    if(!obj)return;
+    if(Array.isArray(obj[k])){
+      obj[k]=obj[k].filter(name=>name!==key);
+      if(!obj[k].length)delete obj[k];
+    }else if(obj[k]&&typeof obj[k]==='object'&&Object.hasOwn(obj[k],key)){
+      delete obj[k][key];
+      if(!Object.keys(obj[k]).length)delete obj[k];
+    }
+  };
+  for(const flag of ['manual','published','printed','scanned','typed','partial','estimated',
+    'traces','upperBounds','unquantified','conflicts','confirmedKeys','calculated','panelPhotos','extraKeys'])forget(item,flag);
+  if(!item.extraKeys)delete item.extraTable;
+  for(const source of ['match','verifiedColumn']){
+    const obj=item[source];
+    if(!obj||!Array.isArray(obj.keys))continue;
+    forget(obj,'partial');
+    forget(obj,'keys');
+    if(!obj.keys)delete item[source];
+  }
+  delete item.receipt;
+  const flag=stored===null?'unquantified':'manual';
+  item[flag]=[...(Array.isArray(item[flag])?item[flag]:[]),key];
+  return true;
+}
 export function amountFor(x,key){
   const value=x?.values?.[key];
   if(!Number.isFinite(value)||value<0)return null;
@@ -94,7 +126,8 @@ export function moisture(meal, h) {
     solid = 0,
     unknown = false;
   for (const item of meal.items) {
-    if(item.match?.partial?.includes?.('water')) unknown=true;
+    if (!item.manual?.includes?.('water') && (item.partial?.includes?.('water') ||
+        (item.match?.keys?.includes?.('water') && item.match.partial?.includes?.('water')))) unknown=true;
     if(item.basisUnit){const water=amountFor(item,'water');if(water==null)unknown=true;else solid+=water;}
     else if (item.milk) milk += ((item.ml ?? (item.grams * 240) / 244) * h.milkMoisture) / 100;
     else if (item.values.water != null) solid += (item.values.water * item.grams) / 100;
@@ -129,7 +162,7 @@ export function mealSchedule(rows, s, d, r, record) {
       at,
       milk: water?.milk ?? 0,
       solid: water?.solid ?? 0,
-      unknown: water?.unknown,
+      unknown: !!water?.unknown || !!(recipe?.original && !recipe.items.length),
       ...actual,
       logged: !!actual,
       skipped: !!d.mealSkip?.[id] && !actual,
@@ -139,6 +172,7 @@ export function mealSchedule(rows, s, d, r, record) {
 }
 export function logRecipe(s, d, id) {
   const meal = plannedMeal(s, d, id);
+  if (meal?.original && !meal.items.length) return { unknown: true };
   return meal ? { recipe: structuredClone(meal) } : {};
 }
 export function setTiming(s, d, id, at, permanent, gym) {

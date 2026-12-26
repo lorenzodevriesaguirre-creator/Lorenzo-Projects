@@ -1,4 +1,4 @@
-import { clockLabel as when } from './analytics.js?v=18';
+import { clockLabel as when } from './analytics.js?v=21n';
 import { time, quantity } from './data.js?v=7e';
 import { displayMl, foodTotal, intakeSnapshot, periodTime, waterTotal } from './hydration-plan.js?v=18';
 
@@ -18,6 +18,11 @@ const labels = {
 const v = (key) => `var(--h-${key})`;
 const dot = (key, label = labels[key]) =>
   `<span class="h-key"><i style="background:${v(key)}"></i>${label}</span>`;
+// Keep each clock and its am/pm suffix together even on a narrow screen.
+const windowLabel=(name,start,end)=>{
+  const clock=t=>'<span style="white-space:nowrap">'+when(t)+'</span>';
+  return '<span role="img" aria-label="'+name+' · '+when(start)+'–'+when(end)+'">'+name+'<br>'+clock(start)+'–<wbr>'+clock(end)+'</span>';
+};
 const ticksTotal = 4;
 function svgFrame(plan, width, topValue) {
   const w = Math.max(246, Math.floor(width)),
@@ -66,7 +71,7 @@ function svgFrame(plan, width, topValue) {
     w,
     bottom,
     wrap: (contents, label) =>
-      `<svg class="h-svg" viewBox="0 0 ${w} ${h}" data-left="${left}" data-right="${right}" data-view="${w}" role="img" aria-label="${label} in millilitres">${bands}${guides}${plan.now >= plan.wake && plan.now <= plan.bedtime ? `<line x1="${x(plan.now)}" x2="${x(plan.now)}" y1="14" y2="167" stroke="var(--accent)" stroke-dasharray="2 3"/>` : ''}${axis}${contents}${rule}</svg>`,
+      `<svg class="h-svg" viewBox="0 0 ${w} ${h}" data-left="${left}" data-right="${right}" data-view="${w}" role="img" aria-label="${label} in millilitres">${bands}${guides}${plan.now >= plan.wake && plan.now <= plan.bedtime ? `<line x1="${x(plan.now)}" x2="${x(plan.now)}" y1="14" y2="167" stroke="var(--accent)" stroke-dasharray="2 3"/>` : ''}${axis}<g data-plot>${contents}</g>${rule}</svg>`,
   };
 }
 const gridMax = (n, step) => Math.max(step, Math.ceil(n / step) * step);
@@ -168,7 +173,7 @@ function cumulative(plan, day, width, focus) {
     `<p class="chart-unit">${focus?'Showing '+labels[names[focus]].toLowerCase()+' · ml':'Millilitres'}</p>` +
     frame.wrap(plotted, 'Cumulative estimated and logged water').replace('<svg ', '<svg tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight Home End PageUp PageDown" ') +
     (!hasWater?`<p class="caption">${hasLog?'Meal moisture logged · no plain water logged':'No water or meal logs yet'}</p>`:'') +
-    `<div class="h-legend">${lines.map(key=>`<button class="water-key" data-water-line="${key}" aria-label="${focus===key?'Show all water lines':'Isolate '+labels[names[key]]}" aria-pressed="${focus===key}">${dot(colors[key],labels[names[key]])}</button>`).join('')}${plan.gym?dot('exercise',(plan.gym.logged?'Logged':'Planned')+' training · '+when(plan.gym.start)+'–'+when(plan.gym.end)):''}${dot('sleep','Taper · '+when(plan.reduced)+'–'+when(plan.sleepAt??plan.bedtime))}</div>`
+    `<div class="h-legend">${lines.map(key=>`<button class="water-key" data-water-line="${key}" aria-label="${focus===key?'Show all water lines':'Isolate '+labels[names[key]]}" aria-pressed="${focus===key}">${dot(colors[key],labels[names[key]])}</button>`).join('')}${plan.gym?dot('exercise',windowLabel((plan.gym.logged?'Logged':'Planned')+' training',plan.gym.start,plan.gym.end)):''}${dot('sleep',windowLabel('Taper',plan.reduced,plan.sleepAt??plan.bedtime))}</div>`
   );
 }
 function breakdown(plan, day) {

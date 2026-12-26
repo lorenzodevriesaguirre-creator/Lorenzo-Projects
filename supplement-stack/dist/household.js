@@ -1,8 +1,8 @@
 // Explicit amounts and unique food identities only. A survey portion
 // is a reference for editing, never a measured or published pack weight.
-import measures from './household-data.js?v=18';
-import {exactFood} from './composition.js?v=18';
-import {resolveList} from './resolver.js?v=18';
+import measures from './household-data.js?v=21r';
+import {exactFood} from './composition.js?v=21u';
+import {resolveList} from './resolver.js?v=21u';
 const normalize=s=>s.normalize('NFKC').toLowerCase().trim().replace(/[ \t]+/g,' ');
 const entries=new Map();
 function add(code,unit,terms){
@@ -122,6 +122,40 @@ add(2707017,'sandwich, any size','grilled chicken fillet wraps|グリルチキ�
 add(2707016,'sandwich, any size','フライドチキンラップ|wrap di pollo fritto');
 add(2707483,'sandwich, any size','panino con falafel|panini con falafel|ファラフェルサンド');
 
+// Exact, single-item names. Counts are survey estimates only. Do not add
+// generic filled pastries, brand names or loaves as whole-item defaults.
+const bakeryCounts=new Set();
+function pastry(code,unit,terms){
+  add(code,unit,terms);
+  bakeryCounts.add(code);
+}
+function doughnut(code,description,local=''){
+  const names=['doughnut','doughnuts','donut','donuts'].map(x=>description+' '+x);
+  if(local)names.push(local);
+  pastry(code,'doughnut',names.join('|'));
+}
+doughnut(2708063,'plain cake','プレーンケーキドーナツ');
+doughnut(2708065,'powdered sugar cake');
+doughnut(2708067,'chocolate iced cake');
+doughnut(2708073,'chocolate iced yeast');
+doughnut(2708074,'jelly');
+doughnut(2708075,'custard-filled','カスタード入りドーナツ');
+doughnut(2708076,'iced custard-filled');
+// FNDDS 2021–23 food_attribute 3313022 lists blueberry under fruit muffins.
+pastry(2707679,'croissant','cheese croissant|cheese croissants');
+pastry(2707680,'croissant','chocolate croissant|chocolate croissants');
+pastry(2707685,'regular','raisin bagel|raisin bagels|レーズンベーグル|bagel all’uvetta|bagel all\'uvetta');
+pastry(2707733,'regular','whole wheat bagel|whole wheat bagels|whole-wheat bagel|whole-wheat bagels|全粒粉ベーグル|bagel integrale|bagel integrali');
+pastry(2707785,'regular','multigrain bagel|multigrain bagels|bagel multicereali');
+pastry(2707830,'medium','fruit muffin|fruit muffins|フルーツマフィン|muffin alla frutta|blueberry muffin|blueberry muffins|muffin ai mirtilli|ブルーベリーマフィン');
+pastry(2707834,'medium','whole wheat muffin|whole wheat muffins|whole-wheat muffin|whole-wheat muffins|全粒粉マフィン|muffin integrale|muffin integrali');
+pastry(2708060,'medium','fruit danish pastry|fruit danish pastries|fruit danish|fruit danishes|フルーツデニッシュ');
+pastry(2708061,'medium','cheese danish pastry|cheese danish pastries|cheese danish|cheese danishes');
+pastry(2707904,'medium','unfrosted brownie|unfrosted brownies');
+pastry(2707910,'medium','bakery chocolate chip cookie|bakery chocolate chip cookies|homemade chocolate chip cookie|homemade chocolate chip cookies');
+add(2707646,'','sourdough bread');
+add(2707647,'','sourdough toast|toasted sourdough bread');
+
 // Gate by exact name and unit. Do not feed a venue's free text back
 // through a multi-food parser that could reinterpret a side as a unit.
 const menuIDs=new Set([
@@ -131,7 +165,7 @@ const menuIDs=new Set([
   2707483,2706962,2706952,2707022,2707032,2706968,2706969,2706985,
   2706986,2706997,2707093,2707044,2707343,2708529,2708535,2708539,
   2708549,2708560,2708571,2708572,2708573,2708708,2708705,2708701,
-  2707808,2707809,2707833,2707832
+  2707808,2707809,2707833,2707832,...bakeryCounts
 ]);
 export async function menuMeasure(name,count){
   const entry=entries.get(name);
@@ -143,9 +177,45 @@ export async function menuMeasure(name,count){
   return {name:item.name,items:[item],review:{local:true,estimated:true,searched:false,links:[]}};
 }
 
+// Only the caller can establish that an explicit US measuring cup was
+// stated. Keep these names out of entries, including tazza and generic cup.
+const cupDrinks=new Map();
+function cupDrink(id,terms){
+  if(!Object.hasOwn(measures[id],'cup')||!(measures[id].cup>0))throw Error('Missing survey cup '+id);
+  for(const name of terms.split('|')){
+    if(cupDrinks.has(name))throw Error('Ambiguous drink '+name);
+    cupDrinks.set(name,String(id));
+  }
+}
+cupDrink(2705385,'whole milk');
+cupDrink(2705386,'2% milk|reduced fat milk 2%|reduced fat milk (2%)|2% reduced fat milk');
+cupDrink(2705387,'1% milk|low fat milk 1%|low fat milk (1%)|1% low fat milk');
+cupDrink(2705388,'skim milk|skimmed milk|fat free milk|fat-free milk|nonfat milk');
+cupDrink(2705405,'unsweetened soy milk');
+cupDrink(2705409,'unsweetened almond milk');
+cupDrink(2710488,'black tea|hot black tea|brewed black tea|unsweetened black tea|plain black tea');
+cupDrink(2710490,'green tea|hot green tea|brewed green tea|unsweetened green tea|plain green tea');
+cupDrink(2710492,'oolong tea|hot oolong tea|brewed oolong tea|unsweetened oolong tea|plain oolong tea');
+cupDrink(2705472,'hot chocolate|hot cocoa|prepared hot chocolate|prepared hot cocoa');
+cupDrink(2705483,'hot chocolate mix made with water|hot cocoa mix made with water');
+
+export async function cafeCup(name,count){
+  if(typeof name!=='string'||name.length>120||/[\r\n]/.test(name)||!Number.isFinite(count)||count<=0)return;
+  const term=normalize(name),id=cupDrinks.get(term);
+  if(!id)return;
+  const per=measures[id].cup;
+  const grams=Math.round(per*count*1000)/1000;
+  if(grams<.1||grams>3000)return;
+  const item=await fromMeasure({id,unit:'cup',grams,count,label:term.charAt(0).toUpperCase()+term.slice(1)});
+  if(!item)return;
+  item.note=(count===1?'':count+' × ')+per+' g · US measuring cup';
+  if(id==='2705472')item.note+=' · Prepared cocoa estimate. Milk and mix unspecified.';
+  return {name:item.name,items:[item],review:{local:true,estimated:true,searched:false,links:[]}};
+}
+
 export function measuresFor(item){
   const id=/^fdc(\d{7})$/.exec(item?.code||'')?.[1];
-  return id&&!item.basisUnit&&!item.barcode&&!item.restaurant&&!item.servings&&
+  return id&&item.ml==null&&!item.basisUnit&&!item.barcode&&!item.restaurant&&!item.servings&&
     !item.providerEstimate&&item.source?.startsWith('USDA FNDDS · '+id+' · ')?measures[id]:undefined;
 }
 const wordCounts={one:1,two:2,three:3,four:4,five:5,six:6,seven:7,eight:8,nine:9,ten:10,twelve:12,a:1,an:1,half:.5,quarter:.25,un:1,una:1,uno:1,due:2,tre:3,quattro:4,cinque:5,sei:6,mezzo:.5,mezza:.5};
@@ -159,7 +229,7 @@ function amount(value){
 const sizes=/^(extra large|large|medium|regular|small|mini) /;
 function parse(raw){
   let name=normalize(raw).replace(/^half (?:of )?(?:a |an |the )/,'half ').replace(/^a quarter of (?:a |an |the )/,'quarter ');
-  const jp=/^([ぁ-龯ァ-ヿー]+?)(\d{1,2})(?:個|本|つ|枚|粒)$/u.exec(name);
+  const jp=/^([ぁ-龯ァ-ヿー]+?)(\d{1,2})(個|本|つ|枚|粒)$/u.exec(name);
   if(jp)name=jp[2]+' '+jp[1];
   const space=name.indexOf(' ');
   if(space===-1)return;
@@ -179,6 +249,11 @@ function parse(raw){
   if(!entry)return;
   const [id,whole]=entry;
   const table=measures[id];
+  // Japanese counters for pastries refer to whole items. Keep counters
+  // for unrelated foods (e.g. bananas by 本, pancakes by 枚) intact.
+  const bakery=bakeryCounts.has(Number(id));
+  if(jp&&(bakery||['2707678','2707684','2708062','2707808','2707832','2707833'].includes(id))&&
+     !['個','つ'].includes(jp[3]))return;
   const pizza=id==='2708614'||id==='2708638';
   if(pizza){
     if(unit!=='slice'&&unit!=='piece')return;
@@ -186,11 +261,19 @@ function parse(raw){
   }else if(size){
     if(unit)return;
     if(!whole)return;
-    unit=whole.startsWith('medium ')?size+whole.slice('medium'.length):size;
+    if(bakery&&size==='mini')unit='miniature';
+    else unit=whole.startsWith('medium ')?size+whole.slice('medium'.length):size;
   }else if(!unit)unit=whole;
   else if(unit==='cup'&&texture)unit+=', '+texture;
   else if(unit==='cup'&&!table.cup&&table['cup, cooked'])unit='cup, cooked';
   else if(unit==='slice'&&!table.slice&&table['medium or regular slice'])unit='medium or regular slice';
+  // FNDDS 2710186 has a US tablespoon, not a teaspoon. The 3:1 ratio
+  // concerns volume only. Do not reuse oil density for other ingredients.
+  if(id==='2710186'&&unit==='teaspoon'&&n<=12&&!texture&&!table[unit]&&table.tablespoon>0){
+    const grams=Math.round(table.tablespoon*n*1000/3)/1000;
+    if(grams<.1)return;
+    return {id,grams,unit,count:n,label:'Olive oil',derived:true};
+  }
   if(!unit||!Object.hasOwn(table,unit))return;
   if(unit==='cup, cooked'&&name==='rice')name='Cooked white rice';
   const grams=Math.round(table[unit]*n*1000)/1000;
@@ -203,7 +286,7 @@ async function fromMeasure(spec){
  const per=measures[spec.id][unit];
  const visible=unit.replace(/, any size/,'').replace('cup, cooked','cup cooked').replace('medium or regular slice','regular slice');
  const noun=/^(?:banana|fruit|mango|berry|egg|nut|grape|cheeseburger|hamburger|doughnut|whole|regular carrot)$/.test(visible);
- const note=noun?(count===1?'':count+' × '+per+' g'):count===1?visible+' · '+per+' g':count+' × '+per+' g · '+visible;
+ const note=spec.derived?count+' US tsp · ≈'+Number(grams.toFixed(1))+' g':noun?(count===1?'':count+' × '+per+' g'):count===1?visible+' · '+per+' g':count+' × '+per+' g · '+visible;
  return {...item,grams,name:spec.label,household:true,estimated:Object.keys(item.values),note};
 }
 const separators=/\s*(?:\r?\n|;|、|\+|(?<!\d),|,(?!\d))\s*/u;
@@ -238,4 +321,96 @@ export async function householdReview(raw){
   const name=items.map(x=>x.name).join(' + ');
   return {name:name.length<=82?name:items[0].name.slice(0,55)+' + '+(items.length-1)+' more',items,
    review:{local:true,estimated:true,searched:false,question:'USDA portion estimates. Check the weights below.',links:[]}};
+}
+
+// A correction must explicitly name the separate extra and its portion.
+// Never derive a removed ingredient from a mixed dish's nutrient profile.
+const condimentNames={
+ 'olive oil':['olive oil','olio di oliva',"olio d'oliva",'オリーブオイル'],
+ 'mayonnaise':['mayo','mayonnaise','maionese','マヨネーズ'],
+ 'light mayonnaise':['light mayo','light mayonnaise'],
+ 'soy sauce':['soy sauce','salsa di soia','醤油'],
+ 'ketchup':['ketchup','ケチャップ'],
+ 'dressing':['dressing','salad dressing','ドレッシング'],
+ 'oil':['oil','olio','油'],
+ 'sauce':['sauce','salsa','ソース']
+};
+const extraKey=word=>Object.keys(condimentNames).find(k=>condimentNames[k].includes(normalize(word).replace(/[’‘]/g,"'")));
+const extraFamily=k=>k.endsWith('oil')?'oil':k.endsWith('mayonnaise')?'mayo':k.endsWith('sauce')?'sauce':k;
+const lockExtra=x=>x.conflicts||x.unquantified||x.unknown||x.withheld||x.manual||x.typed||x.published||x.scanned||x.printed||x.confirmedKeys||
+ x.traces||x.upperBounds||x.verifiedColumn||x.confirmed||x.unconfirmed||x.userWeight||x.basisUnit||
+ x.barcode||x.servings||x.ml||x.receipt||x.restaurant||x.product||x.yieldReview||
+ /^(?:Edited|Resized) portion/.test(x.note||'')||/label|manufacturer|menu nutrition|user entry|open food facts/i.test(x.source||'');
+export async function separateExtra(recipe,input){
+ if(!input||input.length>96||!recipe?.items?.length)return;
+ const text=normalize(input).replace(/[.!。]$/,'').replaceAll('⁄','/');
+ const no=text.match(/^(?:no|without|senza) (?:the |il |la )?([\p{L}'’ ]+)$/u)||text.match(/^([ぁ-龯ー]+)(?:なし|抜き)$/u);
+ const size=text.match(/^(?:(?:i )?(added|add|extra|plus|ho aggiunto|aggiungi) )?(\d+(?:[.,]\d{1,2})?|[1-3]\/[234]|one|two|half)\s*(g|grams?|gramm[io]|tsp|teaspoons?|tbsp|tablespoons?) (?:of |di )?([\p{L}'’ ]+)$/u);
+ if(!no&&!size)return;
+ const key=extraKey(no?.[1]||size[4]);
+ if(!key)return;
+ const ask=question=>({question});
+ const {items,review}=recipe;
+ if(!review||recipe.menuChoices||review.restaurantLookup||review.productLookup||
+    items.some(x=>x.mealMass!=null||x.shareMass!=null||x.outsideFoodWeight||x.userWeight))
+   return ask('Check the weighed portions before changing a separate extra.');
+ const family=extraFamily(key);
+ const hits=items.filter(x=>{
+   const k=extraKey(x.name||'');
+   return k&&extraFamily(k)===family;
+ });
+ const [current]=hits;
+ if(hits.length>1||current&&(lockExtra(current)||!current.providerEstimate&&!current.separateExtra))
+   return ask('Check the matching item in Portions. Your original amounts are unchanged.');
+ if(current&&extraKey(current.name)!==key&&!(no&&key===family))
+   return ask('Check the type of '+family+' in Portions before changing it.');
+ if(current&&size?.[1])return ask('Is this more or the new total? Enter just the total amount and condiment.');
+ const included=/\b(?:already included|accounts? for|accounted for|factors? in|factored in|already contains?|includes?|contains?|mixed with|dressed with|cooked in|including)\b.{0,32}\b(?:oil|oils|aioli|mayo|mayonnaise|dressing|sauce|ketchup)\b|\b(?:oil|aioli|mayo|mayonnaise|dressing|sauce|ketchup)\b.{0,14}\b(?:included|mixed in|counted)\b/iu.test(review.assumption||'');
+ const combined=items.some(x=>x!==current&&/(?:\b(?:oil|oils|aioli|aïoli|vinaigrette|mayo|mayonnaise|dressing|sauce|ketchup|olio|maionese|salsa)\b|オイル|マヨネーズ|油|ドレッシング|ソース)/iu.test(x.name||''));
+ if(combined||included||(!current&&(!size?.[1]||items.length>=12))||no&&items.length===1)
+   return ask('Is this a separate extra? Check Portions to avoid counting it twice.');
+ let changed;
+ if(size){
+   const n=amount(size[2].replace(',','.'));
+   const isGram=/^g/.test(size[3]);
+   const value=isGram&&/^\d+(?:[.,]\d{1,2})?$/.test(size[2])?Number(size[2].replace(',','.')):n;
+   if(!(value>0&&value<=100)||!isGram&&key!=='olive oil'||['dressing','oil','sauce'].includes(key))
+     return ask('Use the exact condiment and amount. For olive oil, a teaspoon or tablespoon works too.');
+   if(isGram){
+      const rows=await resolveList(value+' g '+key,{spell:false});
+      if(rows?.length===1&&rows[0].grams===value)changed=rows[0];
+   }else{
+      const spec=parse(size[2].replace(',','.')+' '+size[3]+' '+key);
+      if(spec&&spec.grams<=100)changed=await fromMeasure(spec);
+   }
+   if(!changed?.code||!Number.isFinite(changed.values?.kcal))
+     return ask('Check the condiment and its portion. Your original amounts are unchanged.');
+   // The household reference supplies the mass only. Changing units
+   // must not replace the existing nutrient record, including its unknowns.
+   if(current){
+     if(!Number.isFinite(current.values?.kcal))return ask('Check this condiment in Portions.');
+     const {grams}=changed;
+     const note=isGram?'Stated amount · '+grams+' g':changed.note;
+     changed={...structuredClone(current),grams,low:grams,high:grams,note,separateExtra:true};
+     if(isGram)delete changed.household;
+     else changed.household=true;
+   }else changed={...changed,separateExtra:true,estimated:Object.keys(changed.values)};
+ }
+ const updated=structuredClone(recipe);
+ const position=current?items.indexOf(current):items.length;
+ updated.items.splice(position,current?1:0,...(changed?[changed]:[]));
+ updated.original=false;
+ const r=updated.review;
+ if(/^Was oil or dressing included/.test(r.question||'')&&['oil','dressing'].includes(family)){
+   r.question=no?(family==='oil'?'Was there any dressing?':'Was any oil added?'):'';
+ }else if(r.question==='Was any oil added?'&&family==='oil'||r.question==='Was there any dressing?'&&family==='dressing')r.question='';
+ if(r.assumption){
+   const names=condimentNames[key].concat(family);
+   r.assumption=r.assumption.split(/(?<=[.!?]) +/u).filter(s=>{
+     const part=normalize(s).replace(/[.!?]$/,'');
+     return !names.some(k=>[k+' uncertain','unclear '+k+' amount','unknown '+k+' amount',
+       k+' amount unknown',k+' amount unclear','uncertain amount of '+k].includes(part));
+   }).join(' ');
+ }
+ return {meal:updated};
 }

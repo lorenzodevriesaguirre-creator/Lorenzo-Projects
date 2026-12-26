@@ -1,7 +1,7 @@
 // Food identities from the PH menu links below. No manufacturer nutrition
 // facts or weighed restaurant portions are claimed. Mass ranges are editable
 // serving scenarios, not confidence intervals. Each code is a generic food.
-import {exactFood} from './composition.js?v=18';
+import {exactFood} from './composition.js?v=21u';
 
 const LA='LA Chicks', PABLO='Pablo Bistro', CARTEL='Cartel Deli', BOTH='Pablo & Cartel';
 const src={

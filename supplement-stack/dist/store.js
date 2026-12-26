@@ -1,4 +1,5 @@
-import { loggedMinute, applyDay, adaptWater, doseSchedule, nightEnd } from './adaptive.js?v=18';
+import { calendarMap } from './backup.js?v=21n';
+import { loggedMinute, applyDay, adaptWater, doseSchedule, nightEnd } from './adaptive.js?v=21n';
 import { load, openDay, exposure } from './model.js?v=7e';
 import {
   dayKey,
@@ -156,6 +157,8 @@ export function decode(raw) {
   if (nightEnd(x.h.bed, x.h.wake) - x.h.wake < 120) fail();
   const validated = load({ getItem: (key) => (key === 'lorenzo-stack-v2' ? raw : null) }, new Date());
   x.prefs = { ...validated.prefs, times: x.prefs.times, fixedBreakfast: !!x.prefs.fixedBreakfast };
+  x.days = calendarMap(x.days);
+  x.hdays = calendarMap(x.hdays);
   return x;
 }
 export function read(storage, now) {
@@ -207,16 +210,19 @@ export function doses(d) {
   return [...base, ...extras.map((item) => ({ ...item, extra: true }))];
 }
 export const units = (d) => doses(d).filter((item) => item.id !== 'k2');
-export const taken = (d) =>
+const checkedDoses = (d, at) =>
   doses(d)
     .filter((item) => d.checks[item.id])
     .map((item) => ({
       ...item,
       logged: true,
+      ...(d.actual?.[item.id] == null ? {assumed:true} : {}),
       amount: d.amounts?.[item.id] ?? item.amount,
-      minute: loggedMinute(d, item.id) ?? item.minute,
+      minute: at(d, item.id) ?? item.minute,
     }))
     .sort((a, b) => a.minute - b.minute);
+export const taken = (d) => checkedDoses(d, loggedMinute);
+export const wallDoses = (d) => d ? checkedDoses(d, (day, id) => day.actual?.[id] ?? day.assumed?.[id]) : [];
 export function forecast(d, now, onlyLogged = false) {
   const later = onlyLogged
     ? []
@@ -225,11 +231,58 @@ export function forecast(d, now, onlyLogged = false) {
       );
   return [...taken(d), ...later].sort((a, b) => a.minute - b.minute);
 }
+// Offset in Date.getTimezoneOffset() minutes at a saved wall time, including
+// overnight minutes. Use the earlier repeated time and advance over a DST gap.
+function wallOffset(date, minute, zone, fallback) {
+  if (typeof zone !== 'string' || !zone) return fallback;
+  try {
+    const fmt = new Intl.DateTimeFormat('en-GB', {
+      timeZone: zone, year: 'numeric', month: 'numeric', day: 'numeric',
+      hour: 'numeric', minute: 'numeric', hourCycle: 'h23',
+    });
+    const wall = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 0, minute);
+    const offsetAt = (ms) => {
+      const p = Object.fromEntries(fmt.formatToParts(ms).map(part => [part.type, +part.value]));
+      return (ms - Date.UTC(p.year, p.month - 1, p.day, p.hour, p.minute)) / 60000;
+    };
+    const before = offsetAt(wall - 86400000);
+    const offset = offsetAt(wall + before * 60000);
+    return offset === before || offsetAt(wall + offset * 60000) === offset ? offset : before;
+  } catch { return fallback; } // Old or unrecognised IANA identifier.
+}
+function savedOffset(d, date, id) {
+  const at = d.actual?.[id];
+  if (at == null) return;
+  return d.offsets?.[id] ?? wallOffset(date, at, d.zones?.[id]);
+}
+// Bedtime has no zone of its own. Use the last recorded dose's zone, then
+// its fixed offset. Legacy logs without either stay on their saved clock.
+export function historyDoses(s, date) {
+  const priorDate = shift(date, -1);
+  const day = s.days[dayKey(date)];
+  const prior = s.prefs.carryover && s.days[dayKey(priorDate)];
+  const stamped = (d, when) => wallDoses(d).map(dose => ({
+    dose, offset: savedOffset(d, when, dose.id), zone: d.zones?.[dose.id],
+  }));
+  const current = stamped(day, date), earlier = stamped(prior, priorDate);
+  // Compare instants, not local clock readings, when the user travelled.
+  const latest = list => list.filter(x => x.offset != null)
+    .sort((a,b) => (b.dose.minute + b.offset) - (a.dose.minute + a.offset))[0];
+  const last = latest(current) ?? latest(earlier);
+  const target = wallOffset(date, day?.bed ?? 1290, last?.zone, last?.offset);
+  const project = (list, start) => list.map(({dose, offset}) => ({
+    ...dose, minute: start + dose.minute + (offset == null ? 0 : offset - target),
+  })).sort((a,b) => a.minute - b.minute);
+  return {
+    current: project(current, 0),
+    historical: project(earlier.filter(x => x.dose.supplement === 'caffeine'), -1440),
+  };
+}
 export function previous(s, now) {
   if (!s.prefs.carryover) return { list: [], label: 'Excluded' };
   const prev = shift(now, -1),
     d = s.days[dayKey(prev)];
-  const earlier = d ? taken(d) : s.options?.vacation ? [] : entries(plan(recommended(prev), s.prefs));
+  const earlier = d ? wallDoses(d) : s.options?.vacation ? [] : entries(plan(recommended(prev), s.prefs));
   const offset =
     (new Date(now.getFullYear(), now.getMonth(), now.getDate()) -
       new Date(prev.getFullYear(), prev.getMonth(), prev.getDate())) /
@@ -237,7 +290,13 @@ export function previous(s, now) {
   return {
     list: earlier
       .filter((x) => x.supplement === 'caffeine')
-      .map((x) => ({ ...x, minute: x.minute - offset })),
+      .map((x) => {
+        // The two offsets already account for DST. Only legacy or assumed
+        // entries need the old local midnight-to-midnight interval.
+        const saved = d && savedOffset(d, prev, x.id);
+        const minute = saved == null ? x.minute - offset : x.minute - 1440 + saved - now.getTimezoneOffset();
+        return { ...x, minute };
+      }).sort((a,b) => a.minute - b.minute),
     label: d ? 'Yesterday’s logged caffeine' : s.options?.vacation ? 'No previous log' : 'Assumed weekday plan, no record',
   };
 }

@@ -1,0 +1,446 @@
+/* Use the same canvas as the first screen. The icon reserves its own space. */
+#launch { color: var(--ink); background: var(--bg) }
+
+/* Glacier · the active tab determines the resting position, even without JS motion. */
+@media (prefers-reduced-motion: no-preference) {
+  :root { --detail-entry: .82 }
+  :root[data-theme=light] { --detail-entry: .96 }
+  @keyframes open-detail { from { opacity: var(--detail-entry); transform: translateY(-3px) } }
+  @supports selector(:has(*)) and (clip-path: inset(0 round 3px)) {
+    #nav:has(button[aria-current])::before {
+      content: "";
+      pointer-events: none;
+      position: absolute;
+      top: -1px;
+      left: 7px;
+      width: calc((100% - 14px) / 4);
+      height: 3px;
+      background: var(--accent);
+      clip-path: inset(0 max(25%, 50% - 17.5px) 0 round 0 0 18px 18px);
+      transform: translateX(var(--active-slot, 0%));
+      transition: transform 180ms cubic-bezier(.2,.72,.26,1);
+    }
+    #nav:has([data-go=timeline][aria-current]) { --active-slot: 100% }
+    #nav:has([data-go=nutrition][aria-current]) { --active-slot: 200% }
+    #nav:has([data-go=analytics][aria-current]) { --active-slot: 300% }
+    #nav button[aria-current]::before { display: none }
+    @container phone-frame (max-width:19rem) {
+      #nav:has(button[aria-current])::before { display: none }
+    }
+  }
+  #app :is(.day-bar .segment, .ntabs, #analysis-tabs) { position: relative; isolation: isolate }
+  #app button.moving-tab {
+    background-color: transparent !important;
+    transition: none;
+  }
+  .tab-fill {
+    position: absolute;
+    z-index: -1;
+    pointer-events: none;
+    border-radius: 12px;
+    background: var(--accent-low);
+    transform-origin: left center;
+  }
+  #app :is(.ntabs, #analysis-tabs, .day-bar .segment) button {
+    transition: color 115ms ease-out, opacity 90ms ease-out;
+  }
+  #app :is(.quick button, button.primary, .log-actions .nchip, button.entry-action):enabled {
+    transition: transform 130ms cubic-bezier(.2,.72,.26,1), opacity 100ms ease-out, background-color 120ms ease-out;
+  }
+  #app :is(.quick button, button.primary, .log-actions .nchip, button.entry-action):enabled:active {
+    transform: scale(.982);
+    opacity: .88;
+    transition-duration: 55ms;
+  }
+}
+.tab-fill { pointer-events: none }
+
+/* On a light background the default dimmed press washes out small type.
+   Let the text deepen on a selection and the primary action compress. */
+:root[data-theme=light] :is(#app, #nav, #sheet, #toast) button:enabled:active {
+  opacity: .97;
+}
+:root[data-theme=light] :is(#nav, #app .segment, #app .ntabs, #history .week) button:enabled:active,
+:root[data-theme=light] #mast button.scenario:enabled:active {
+  opacity: 1;
+  color: var(--ink);
+  transition-duration: 50ms;
+}
+
+/* WebKit can ignore the minimum height of a native menu. Keep its own
+   arrow, picker and keyboard handling, with a consistent hit area. */
+#app select:not([multiple]), #sheet select:not([multiple]) { height: max(45px, 2em) }
+#nutrition .nut-filters select { height: 46px; border-radius: 12px }
+#nutrition .nut-filters .nfields { grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr) }
+#nutrition .nut-list #nt-nothing { padding: 0; margin: 0 0 0 auto; background: transparent }
+#nutrition .nut-list #nt-nothing button { min-height: 44px; padding-inline: 2px }
+#nutrition .nut-list > .nut-key:has(#nt-nothing:not([hidden])) #nt-count {
+  margin: 0;
+  font-size: .89rem;
+}
+#nutrition .nut-list > .nut-key:has(#nt-nothing:not([hidden])) { gap: 0 8px; padding-block: 6px }
+
+/* The long amount includes the unit, target and estimate marker. When text
+   grows, give the name its own line and keep the percentage at the bar end. */
+#nutrition .nut-list { container: nutrient-list / inline-size }
+/* Also account for text scaling applied to this list alone. */
+@container nutrient-list (max-width: 17em) or (max-width: 17rem) {
+  #nutrition .nut-list .nut-total {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 2px 10px;
+  }
+  #nutrition .nut-list .nut-total > b {
+    grid-column: 1 / -1;
+    hyphens: manual;
+    text-wrap: pretty;
+  }
+  #nutrition .nut-list .nut-total > span {
+    min-width: 0;
+    text-align: left;
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  #nutrition .nut-list .nut-total small { white-space: nowrap }
+}
+@container nutrient-list (max-width: 13em) or (max-width: 13rem) {
+  #nutrition .nut-list .nut-details .nut-key { grid-template-columns: minmax(0, 1fr); gap: 8px }
+}
+@container phone-frame (max-width: 14rem) {
+  #nutrition .nut-section > h3 button { text-align: start; text-wrap: balance; line-height: 1.2 }
+  #nutrition .nut-section > h3 button svg:first-child { display: none }
+}
+@container phone-frame (max-width: 11.5rem) {
+  #nutrition .nut-section > h3 button {
+    justify-content: space-between;
+    font-size: .94rem;
+    padding-inline: 12px;
+    gap: 5px;
+  }
+  #nutrition .nut-section > h3 button small {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+
+/* File previews appear below the controls, so late decodes never push the
+   caption or camera targets out from under the user's hand. */
+#nutrition .composer .photo-grid { margin: 12px auto 0 }
+#nutrition .composer .preview.preparing {
+  display: grid;
+  place-items: center;
+  border-radius: 12px;
+  background: var(--wash);
+  color: var(--muted);
+  aspect-ratio: 1;
+}
+@media (prefers-reduced-motion: no-preference) {
+  #nutrition .composer .preview img.arrived { animation: photo-ready 135ms ease-out }
+  @keyframes photo-ready { from { opacity: .65 } }
+}
+#nutrition .composer:has(.preview) #nt-desc { min-height: 4.65em; height: 4.65em }
+#nutrition .composer .attachments label[aria-disabled=true] {
+  color: var(--muted);
+  cursor: wait;
+}
+#nutrition .composer .photo-count { font-variant-numeric: tabular-nums }
+#nutrition [data-do=analyze][data-preparing]:disabled {
+  background: var(--wash);
+  color: var(--muted);
+  cursor: wait;
+}
+/* These buttons reverse light and dark ink when their availability changes.
+   Switch the ink and surface together. Retain the short press response. */
+@media (prefers-reduced-motion: no-preference) {
+  #app #nutrition :is([data-do=analyze], #nt-dishes) {
+    transition-property: transform, opacity;
+  }
+}
+@container phone-frame (max-width: 16rem) {
+  #nutrition .composer .attachments { flex-direction: column; align-items: stretch }
+  #nutrition .composer .attachments label { flex: none; width: 100% }
+}
+
+/* Keep the date and the next action primary. Only the current stop has a
+   filled status, so a long morning of earlier entries stays scannable. */
+#mast .horizon { opacity: .61 }
+#mast .hero-copy::before { opacity: .5 }
+#timeline .unlogged:not(.current) .when span { background: none; padding-inline: 0; font-weight: 550 }
+#kinetics .profile .chart-title small { color: var(--muted); background: none; padding-inline: 0 }
+#kinetics #basis-note { line-height: 1.36; margin-block: 7px 2px }
+#kinetics .profile:first-child { margin-top: 0; padding-top: 12px }
+#kinetics #chart-reader { padding-block: 0 }
+#kinetics .graph-guide { padding-bottom: 0 }
+/* Leave the native switch surface small, with the full 44px label tappable. */
+#kinetics #overnight[switch] {
+  order: 1;
+  margin-inline-start: auto;
+  width: auto;
+  height: auto;
+  accent-color: #08796c;
+}
+#kinetics #overnight:focus-visible { outline-offset: 3px }
+/* Include the side gutters in a dish's tap target and tint them on the
+   same frame as the rest of the row. Dividers stay inset. */
+#nutrition .menu-choices .menu-items { padding-inline: 0; --inset: 14px }
+@media (max-width: 355px) {
+  #nutrition .menu-choices .menu-items { --inset: 10px }
+}
+@media (min-width: 740px) {
+  #nutrition .menu-choices .menu-items { --inset: 20px }
+}
+#nutrition .menu-items label { position: relative; padding-inline: var(--inset) }
+#nutrition .menu-items label + label { border-color: transparent }
+#nutrition .menu-items label + label::after {
+  content: "";
+  position: absolute;
+  inset: -1px var(--inset) auto;
+  border-top: 1px solid var(--line);
+  pointer-events: none;
+}
+#nutrition .menu-items label:has(:checked) { box-shadow: none; clip-path: none }
+#nutrition .menu-items input:focus-visible { outline-offset: 3px }
+#settings #stock .stock-row > span { min-width: 0; overflow-wrap: anywhere }
+#settings #stock input[aria-invalid=true] { border-color: var(--warning) }
+#settings #stock .stock-row:has([aria-invalid=true]) small { color: var(--warning) }
+@container phone-frame (max-width: 19rem) {
+  #mast .horizon { opacity: .36 }
+}
+#carry .trip-progress i { transform-origin: left center }
+#carry #trip-kit .option:has(input:checked) { color: var(--accent) }
+#carry input[data-pack]:focus-visible { outline-offset: 3px; border-radius: 5px }
+#carry :is(.trip-progress b, #packing summary span) { font-variant-numeric: tabular-nums }
+@media (prefers-reduced-motion: no-preference) {
+  #carry .trip-progress i { transition: transform 165ms cubic-bezier(.2,.72,.26,1) }
+  #carry :is(#trip-kit, #packed) .option { transition: color 110ms ease-out }
+}
+@container phone-frame (max-width: 19rem) {
+  #carry .trip-progress { grid-template-columns: minmax(0, 1fr); gap: 8px }
+  #carry :is(#trip-kit, #packed) .option { overflow-wrap: anywhere; padding-block: 7px }
+}
+
+/* Reserve the readout even when Now is hidden. Showing it on the first
+   scrub must not shift the rail or the plot under a finger. */
+#analytics #kinetics #chart-reader .section-title,
+#analytics #hydration #h-cursor-panel > .section-title { min-height: 44px }
+#analytics :is(#cursor-time, #h-time) {
+  min-width: 8ch;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+#analytics :is(.chart, .h-svg) { touch-action: pan-y pinch-zoom }
+#analytics .floating-readout { font-variant-numeric: tabular-nums }
+
+/* Week controls stay on the same row across December and January. */
+#app #history > .section-title:first-child {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  column-gap: 6px;
+  text-align: center;
+}
+#history > .section-title:first-child h3 { text-wrap: balance; line-height: 1.25 }
+#history > .section-title:first-child h3 span { display: inline-block }
+#history .trend-scroll { overflow-x: auto; overscroll-behavior-x: contain; margin-top: 6px }
+#history .trend-scroll[tabindex="0"] {
+  /* A subtle edge only while there are columns left to reveal. */
+  background:
+    linear-gradient(var(--surface), var(--surface)) right / 15px 100% no-repeat local,
+    linear-gradient(to left, var(--hair), transparent) right / 14px 100% no-repeat scroll;
+}
+#history .trend-scroll:focus-visible { outline-offset: 1px }
+#history .trend-scroll .trend-grid :is(td,th) { padding-inline: .18rem; min-width: 3.5em }
+#history .trend-scroll .trend-grid :first-child:is(td,th) {
+  background: var(--surface);
+  position: sticky;
+  left: 0;
+  padding-left: 1px;
+}
+#history .trend-scroll .trend-grid :last-child:is(td,th) { padding-right: 1px }
+@container phone-frame (max-width: 19rem) {
+  #history > .section-title:first-child h3 { min-height: 2.5em; align-content: center }
+  #app #history .week {
+    display: grid;
+    grid-template-columns: repeat(8,minmax(0,1fr));
+    gap: 5px 3px;
+    margin-inline: 0;
+  }
+  #app #history .week > button { grid-column: span 2; min-width: 0 }
+  #app #history .week > button:nth-child(5) { grid-column: 2 / span 2 }
+  #history .week button b { width: min(1.8rem, 100%); height: auto }
+  #history .week button small { font-size: .7rem }
+}
+@container phone-frame (max-width: 16rem) {
+  #history .trend-scroll .trend-grid :is(td,th) { padding-inline: .25rem }
+  #app #history > .section-title:first-child {
+    grid-template-columns: 44px auto 44px;
+    row-gap: 6px;
+  }
+  #history > .section-title:first-child h3 {
+    grid-column: 1 / -1;
+    grid-row: 2;
+    font-size: .9rem;
+  }
+  #history > .section-title:first-child > :last-child { grid-column: 3 }
+}
+body[data-page=analytics] #mast .subhead h1 { display: flex; align-items: center; min-height: 44px }
+/* Keep the safe-area inset inside the pinned surface. Otherwise a chart line
+   peeks through above it while the rest of the graph is scrolling. */
+#analytics > div.expanded {
+  padding-top: 0;
+  scroll-padding-block: calc(var(--top) + 64px) max(22px, env(safe-area-inset-bottom));
+}
+#analytics > div.expanded > .section-title:first-child {
+  top: 0;
+  padding-block: var(--top) 8px;
+  border-bottom: 1px solid var(--line);
+}
+#analytics #hydration.expanded { scroll-padding-top: calc(var(--top) + 8rem) }
+@media (max-width: 600px) {
+  body[data-page=analytics] #mast .subhead { padding-bottom: 7px }
+}
+
+
+/* The water ring must not move sideways when a fourth digit appears. */
+#home .progress .water + span { flex: 0 1 clamp(5.25rem, 24vw, 7rem); min-width: 0 }
+#home .progress .water + span strong { font-variant-numeric: tabular-nums }
+/* Anchor to the dialog edge. A sticky header at 0 inside a padded sheet
+   exposes a band of form text over the title as it scrolls. */
+#sheet[open] > header.section-title:first-child {
+  top: -15px;
+  margin: -15px -20px 6px;
+  padding: 15px 20px 8px;
+}
+#sheet[open] { scroll-padding-block: max(78px, 4.6rem) max(22px, env(safe-area-inset-bottom)) }
+#sheet[open][data-keyboard] {
+  position: fixed;
+  bottom: var(--key-bottom);
+  max-height: calc(var(--key-height) - 10px);
+  margin-block: auto 0;
+  padding-bottom: 12px;
+}
+#viewport[data-keyboard]::after {
+  content: "";
+  display: block;
+  height: var(--key-bottom);
+}
+@media (orientation: landscape) and (max-height: 440px) {
+  #sheet[open] {
+    max-height: calc(100dvh - 12px);
+    padding-bottom: max(12px, env(safe-area-inset-bottom));
+  }
+  #sheet[open] > header.section-title:first-child {
+    padding-block: 9px 5px;
+    margin-bottom: 2px;
+  }
+  #sheet #drink-form > .field {
+    grid-template-columns: auto minmax(0, 1fr);
+    align-items: center;
+    column-gap: 12px;
+    margin-block: 5px 9px;
+  }
+  #sheet #drink-form .fields, #sheet #drink-form .fields .field { margin-block: 0 }
+  #sheet #drink-form select { height: 45px }
+  #sheet #drink-form .caption { margin-block: 8px }
+  #sheet #drink-form .primary { margin-block: 2px }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #sheet[data-closing] > * { pointer-events: none }
+  #sheet[open][data-closing]::backdrop { animation: dim-out 110ms ease-in both }
+  @keyframes enter-panel { from { opacity: .96; transform: translateY(12px) } }
+  @keyframes soften { from { opacity: .76 } }
+  @keyframes dim-out { to { background-color: #02091b4d } }
+}
+@media (prefers-reduced-motion: reduce) {
+  #sheet::backdrop { animation: none !important; transition: none !important }
+}
+
+/* Reserve the gap from the very first frame. This shows activity, never a
+   percentage, and settles after three passes even on a slow connection. */
+#nutrition .working .nprogress {
+  display: block;
+  width: min(11rem, 75%);
+  height: 3px;
+  margin: 16px auto;
+  background: transparent;
+}
+#nutrition .working .nprogress::before {
+  width: 100%;
+  background: linear-gradient(90deg, transparent, var(--accent) 44%, var(--aqua) 56%, transparent);
+  opacity: 0;
+}
+@media (orientation: landscape) and (max-height: 440px) {
+  #nutrition .working {
+    min-height: 0;
+    padding: 11px 14px;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: center;
+  }
+  #nutrition .working:has(img) { grid-template-columns: auto minmax(0, 1fr); column-gap: 14px }
+  #nutrition .working img { grid-row: 1 / span 3; margin: 0; width: 72px; height: 72px }
+  #nutrition .working p { margin-top: 4px }
+  #nutrition .working .nprogress { margin: 7px auto }
+}
+@media (prefers-reduced-motion: no-preference) {
+  #nutrition .working .nprogress::before {
+    animation: checking-meal 1450ms 320ms ease-in-out 3;
+  }
+  @keyframes checking-meal {
+    0% { opacity: 0; transform: translateX(-70%) }
+    35%, 65% { opacity: .75 }
+    100% { opacity: 0; transform: translateX(70%) }
+  }
+  #settings .preferences .segment { position: relative }
+  #settings .preferences .segment button { transition: color 115ms ease-out, opacity 90ms ease-out }
+}
+
+/* Keep actions readable when larger text turns the dock into two rows. */
+#toast { pointer-events: auto; overflow-wrap: anywhere }
+#toast:has(button) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) max-content;
+}
+#toast button { white-space: nowrap }
+@container phone-frame (max-width: 19rem) {
+  #toast {
+    bottom: calc(var(--bottom) + max(110px, 3.8rem));
+    max-width: calc(100% - 22px);
+    padding: 8px 12px;
+    line-height: 1.28;
+    font-size: .78rem;
+  }
+  #toast:has(button) { gap: 10px; padding-block: 8px }
+  #home .quick, #hydration .quick { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)) }
+  #home .quick button, #hydration .quick button { line-height: 1.25; padding: 6px 4px }
+  #home .progress::after { display: none }
+  #home .agenda { flex-wrap: wrap; gap: 4px 10px; padding-block: 7px }
+  #home .agenda span { min-width: 0; flex: 1 1 5rem; overflow-wrap: anywhere; padding-block: 0 }
+  #home .agenda time { margin-left: auto }
+  #kinetics .graph-guide { flex-wrap: wrap }
+  #kinetics .graph-filters .legend { grid-template-columns: minmax(0, 1fr) }
+  #kinetics .graph-filters .option { overflow-wrap: anywhere }
+}
+/* Preserve the native picker and its arrow when text is enlarged. */
+@container phone-frame (max-width: 15rem) {
+  #kinetics > .section-title:first-child { justify-content: flex-end }
+  #analytics #kinetics #basis { flex: 1 1 100%; width: 100%; max-width: 100%; font-size: .81rem }
+}
+@media (orientation: landscape) and (max-height: 520px) and (min-width: 740px) {
+  body[data-page=home] #toast {
+    top: calc(env(safe-area-inset-top, 0px) + 10px);
+    bottom: auto;
+    max-width: 38vw;
+  }
+}
+body[data-page] #toast[data-edge=top] {
+  top: calc(env(safe-area-inset-top, 0px) + 10px);
+  bottom: auto;
+}
+body[data-page] #toast[data-edge=bottom] {
+  top: auto;
+  bottom: calc(var(--bottom) + 80px);
+}
+@container phone-frame (max-width: 19rem) {
+  body[data-page] #toast[data-edge=bottom] { bottom: calc(var(--bottom) + max(110px, 3.8rem)) }
+}

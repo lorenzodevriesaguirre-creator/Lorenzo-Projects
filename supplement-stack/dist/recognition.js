@@ -1,13 +1,13 @@
-import {officialPackage} from './package-match.js?v=18';
-import {officialDrink} from './evidence.js?v=18';
-import {gtin,badPanel,panelInfo} from './label.js?v=18';
-import {matches as findMatches} from './composition.js?v=18';
-export {parseLabel} from './label.js?v=18';
-import { food, round } from './meals.js?v=18';
+import {officialPackage} from './package-match.js?v=21u';
+import {officialDrink} from './evidence.js?v=21u';
+import {gtin,badPanel,panelInfo,qualifiedFields} from './label.js?v=21u';
+import {matches as findMatches} from './composition.js?v=21u';
+export {parseLabel} from './label.js?v=21u';
+import { food, round } from './meals.js?v=21n';
 import { pantry } from './pantry.js?v=7e';
 
 import { japaneseFoods } from './japan.js';
-import { japaneseItem } from './meal-review.js?v=18c';
+import { japaneseItem } from './meal-review.js?v=21u';
 
 // Used only to give manual and on-device searches some portion shortcuts.
 // Cloud estimates never use this parser.
@@ -119,9 +119,9 @@ export async function search(text) {
   );
   const rank = ([code, [name]]) => (name.toLowerCase().startsWith(words[0]) ? 0 : 500) + name.length;
   const [catalogues,norway]=await Promise.all([
-    import('./world.js?v=18').catch(()=>null),import('./norway.js?v=18').catch(()=>null)
+    import('./world.js?v=21n').catch(()=>null),import('./norway.js?v=18').catch(()=>null)
   ]);
-  const {exactFood}=await import('./composition.js?v=18');
+  const {exactFood}=await import('./composition.js?v=21u');
   const regional=[...catalogues?.worldSearch(query,24)??[],...norway?.norwaySearch(query,16)??[]];
   const exact=await exactFood(query);
   const library=await findMatches(query,20);
@@ -372,10 +372,49 @@ async function nativeCode(canvas){
   if(codes.size>1)throw Error('Several barcodes found. Scan one package at a time.');
   return [...codes][0];
 }
+// A checksum alone is not evidence of bars. Require a matching read on a
+// second, separated line. Sweep a bounded sample from edge to edge so
+// codes away from the middle have a chance. No image upload or PNG copy.
+function confirmedRetail(canvas,hints){
+ const {BinaryBitmap,HybridBinarizer,HTMLCanvasElementLuminanceSource,MultiFormatOneDReader,BarcodeFormat:F}=ZXing;
+ const pixels=new BinaryBitmap(new HybridBinarizer(new HTMLCanvasElementLuminanceSource(canvas)));
+ const reader=new MultiFormatOneDReader(hints);
+ const h=canvas.height;
+ const found=new Map(),confirmed=new Set();
+ let bits;
+ const distance=Math.max(2,Math.round(h/450));
+ const row=y=>{
+   if(y<0||y>=h)return;
+   try{bits=pixels.getBlackRow(y,bits)}catch{return}
+   for(let pass=0;pass<2;pass++){
+     if(pass)bits.reverse();
+     try{
+       const hit=reader.decodeRow(y,bits,hints);
+       if(hit.getBarcodeFormat()===F.ITF&&!/^\d{14}$/.test(hit.getText()))continue;
+       const code=gtin(hit.getText());
+       if(!found.has(code))found.set(code,y);
+       else if(Math.abs(found.get(code)-y)>=distance)confirmed.add(code);
+       return code;
+     }catch{}
+   }
+ };
+ for(let i=1;i<40;i++){
+   const y=Math.floor(h*i/40);
+   const code=row(y);
+   if(code&&!confirmed.has(code)){
+     row(y+distance);
+     if(!confirmed.has(code))row(y-distance);
+   }
+ }
+ if(confirmed.size!==1)throw Error('Scan one retail code up close.');
+ return [...confirmed][0];
+}
 async function fallbackCode(canvas){
   if(!window.ZXing)await script('@zxing/library@0.21.3/umd/index.min.js');
   const {BarcodeFormat:F,DecodeHintType:H}=ZXing;
   const hints=new Map([[H.POSSIBLE_FORMATS,[F.EAN_13,F.UPC_A,F.EAN_8,F.ITF]]]);
+  if(canvas.getContext&&ZXing.MultiFormatOneDReader&&ZXing.HTMLCanvasElementLuminanceSource)
+    return confirmedRetail(canvas,hints);
   const img=new Image();
   img.src=canvas.toDataURL();
   await img.decode();
@@ -399,7 +438,334 @@ function scanSize(c,multiplier,limit=2000){
   ctx.imageSmoothingQuality='high';ctx.drawImage(c,0,0,target.width,target.height);
   return target;
 }
-async function scanText(worker,c,secondPass,automatic=false) {
+// Preserve a complete reading, including its qualifiers. A second OCR pass
+// may lose a decimal, µ prefix or inequality. Do not promote it to a fact.
+const hasBound=t=>/(?:[<>≤≥~≈]\s*[\d.]|\b(?:under|below|above|over|min(?:imum)?|max(?:imum)?|at least|at most|less than|more than|up to)\s*[:.]?\s*\d|\d\s*(?:[μµmu]?g|kcal|kj)?\s*(?:未満|以上|以下|(?:min(?:imum)?|max(?:imum)?)\b|or less|or more|[~–-]\s*\d|to\s*\d))/iu.test(t);
+// A damaged unit can hide a conflicting digit from the normal parser.
+// Veto only. Never complete the fragment or transfer a value between scans.
+function vetoTruncated(other,selected,unsafe){
+  const normalize=s=>s.normalize('NFKC').toLowerCase().replace(/[ \t]+/g,' ');
+  const text=normalize(other.text);
+  if(!/\d *(?:m|mc|μ|u)\s*$/mu.test(text))return;
+  const fragments=new Map();
+  const row=/^[^\p{L}\d\n]{0,5}([\p{L}][\p{L} \d.]{0,32}?) *:? *(\d+(?:[.,]\d+)?) *(?:m|mc|μ|u) *$/u;
+  for(const line of text.split(/\r?\n/u)){
+    const match=line.match(row);
+    if(!match)continue;
+    const name=match[1].trim();
+    if(!fragments.has(name))fragments.set(name,new Set());
+    fragments.get(name).add(Number(match[2].replace(',','.')));
+  }
+  if(!fragments.size)return;
+  for(const line of selected.text.split(/\r?\n/u)){
+    const match=normalize(line).match(/^[^\p{L}\d\n]{0,5}([\p{L}][\p{L} \d.]{0,32}?) *:? *(\d+(?:[.,]\d+)?) *(?:mg|mcg|μg|ug)\b/u);
+    if(!match)continue;
+    const votes=fragments.get(match[1].trim());
+    if(!votes||votes.size===1&&votes.has(Number(match[2].replace(',','.'))))continue;
+    for(const key of Object.keys(panelInfo(line).values)){
+      if(selected.info.values[key]!=null)unsafe.add(key);
+    }
+  }
+}
+// Tesseract can split a weighed serving between its count and its noun.
+// Restore only the whitespace in a single otherwise intact reading. The
+// other pass must independently repeat the count, noun and metric digits.
+function restoreHeading(main,other){
+ const a=main.info,b=other.info;
+ if(a.column||a.ambiguous||a.grams.length||a.ml.length||a.issues.length||
+    b.column||b.ambiguous||b.grams.length||b.ml.length||b.issues.length||
+    !(a.values.kcal>0)||Object.keys(a.values).length<4)return;
+ const line=/^([ \t]*serving size *:? *((?:about )?[1-9]\d?))[ \t]*(?:\r?\n[ \t]*){1,2}((chips|crisps|pretzels|crackers|cookies|slices?|bars?|biscuits|pieces) *\( *(\d+(?:[.,]\d+)?) *g *\))[ \t]*$/imu;
+ const hit=main.text.match(line);
+ if(!hit)return;
+ const risk=/\b(?:each|per (?:piece|item|chip|crisp|pretzel|cracker|cookie|bar|slice|biscuit)|prepared|reconstituted|per *100|net (?:weight|wt)|per pack(?:age)?)\b/iu;
+ if([main,other].some(x=>x.text.match(/\bserving size\b/giu)?.length!==1||
+    risk.test(x.text)||/\bea\b/iu.test(x.text.slice(x.text.search(/\bserving size\b/iu)))||
+    !/\bamount\s+per\s+serving\b/iu.test(x.text)))return;
+ const echo=other.text.match(/\bserving size *:? *((?:about )?[1-9]\d?)\s+([a-z]+) *\( *(\d+(?:[.,]\d+)?) *g? *\)/iu);
+ const grams=Number(hit[5].replace(',','.'));
+ if(!echo||echo[1].toLowerCase()!==hit[2].toLowerCase()||echo[2].toLowerCase()!==hit[4].toLowerCase()||
+    Number(echo[3].replace(',','.'))!==grams)return;
+ const text=main.text.replace(line,'$1 $3'),check=panelInfo(text);
+ if(check.ambiguous||check.column||check.issues.length||check.grams.length!==1||check.grams[0]!==grams||
+    check.ml.length||check.conflicts?.length||check.containerFields?.length||
+    Object.keys(a.values).length!==Object.keys(check.values).length||
+    Object.entries(a.values).some(([k,v])=>check.values[k]!==v))return;
+ return text;
+}
+function agreedReading(a,b,disputed){
+  const aligned=!!(a.info.column||b.info.column);
+  const blocked=r=>[...qualifiedFields(r.text)].filter(k=>!r.info.column||r.info.values[k]==null);
+  const limits=new Set([...blocked(a),...blocked(b),...(a.info.conflicts||[]),...(b.info.conflicts||[])]);
+  const lost=scan=>[...limits].filter(k=>scan.info.values[k]!=null);
+  let better=aligned&&!!a.info.column!==!!b.info.column?(a.info.column?a:b):b.score>a.score?b:a;
+  let other=better===a?b:a;
+  // Prefer the pass preserving a bound, but still compare the other
+  // fields before trusting it. It can also contain a displaced decimal.
+  if(!aligned&&lost(better).length&&!lost(other).length&&other.score)[better,other]=[other,better];
+  // Compare the two per-column readings only after basis checks. Keep
+  // independent fields from one pass, never synthesize a new nutrition panel.
+  const unsafe=new Set(lost(better));
+  for(const [key,value] of Object.entries(better.info.values)){
+    const alt=other.info.values[key];
+    if(alt!=null&&Math.abs(value-alt)>1e-6)unsafe.add(key);
+  }
+  vetoTruncated(other,better,unsafe);
+  if(!unsafe.size)return restoreHeading(better,other)||better.text;
+  // Retain only the affected names for the manual editor. A later database
+  // match must not reintroduce a disputed amount. Explicit edits still win.
+  if(Array.isArray(disputed))disputed.push(...unsafe);
+  // Editing one line can silently change which column is selected.
+  // Require a fresh crop if the checks on an aligned table disagree.
+  if(aligned)return 'OCR readings differ. Check the original label.';
+  // Drop whole conflicting lines. If a split row still parses differently,
+  // force review of the photo instead of moving numbers between rows.
+  const conflict=t=>Object.keys(panelInfo(t).values).some(k=>unsafe.has(k));
+  const lines=better.text.split('\n');
+  const kept=lines.filter(line=>!/\d/.test(line)||!conflict(line)).join('\n');
+  const warning='OCR readings differ. Check the original label.';
+  const parsed=panelInfo(kept);
+  if(Object.keys(parsed.values).some(k=>unsafe.has(k)||parsed.values[k]!==better.info.values[k]))return warning;
+  return warning+'\n'+kept;
+}
+function estimateAxis(c) {
+ const canvas=document.createElement('canvas');
+ const f=Math.min(1,400/Math.max(c.width,c.height));
+ const w=canvas.width=Math.round(c.width*f),h=canvas.height=Math.round(c.height*f);
+ const d=canvas.getContext('2d',{willReadFrequently:true});
+ d.drawImage(c,0,0,w,h);
+ const data=d.getImageData(0,0,w,h).data;
+ const points=[],hist=new Uint32Array(256),grays=new Uint8Array(w*h);
+ for(let i=0;i<grays.length;i++){
+  const l=(data[i*4]*54+data[i*4+1]*183+data[i*4+2]*19)>>8;
+  grays[i]=l;hist[l]++;
+ }
+ const pct=p=>{let n=0;for(let i=0;i<256;i++)if((n+=hist[i])>=p*w*h)return i;return 255};
+ const dark=pct(.5)<95;
+ const low=pct(.03),high=pct(.97),cut=(low+high)/2;
+ if(high-low<80)return;
+ for(let i=0;i<grays.length;i++){
+   if(dark?grays[i]>cut:grays[i]<cut)points.push(i%w,(i/w)|0);
+ }
+ if(points.length<w*h*.03||points.length>w*h*.58)return;
+ const strength=deg=>{
+   const rad=deg*Math.PI/180,s=Math.sin(rad),co=Math.cos(rad);
+   const hist=new Uint16Array(2*(w+h)+4);
+   for(let i=0;i<points.length;i+=2)hist[Math.round(points[i]*s+points[i+1]*co)+w+h]++;
+   let value=0;
+   for(const n of hist)value+=n*n;
+   return value;
+ };
+ let best=0,deg=0;
+ for(const axis of [0,90])for(let offset=-7;offset<=7;offset++){
+   const score=strength(axis+offset);
+   if(score>best){best=score;deg=axis+offset}
+ }
+ // Skip texture and ordinary food photos that lack distinct lines.
+ if(best<1.35*(points.length/2)**2/(deg>45?w:h))return;
+ // A dark package front or logo can be a single solid rectangle. A
+ // nutrient table has several distinct text bands along its reading axis.
+ const rad=deg*Math.PI/180,sin=Math.sin(rad),cos=Math.cos(rad);
+ const rows=new Uint16Array(2*(w+h)+4);
+ for(let i=0;i<points.length;i+=2)rows[Math.round(points[i]*sin+points[i+1]*cos)+w+h]++;
+ let bands=0,ink=false;
+ for(const count of rows){
+   const present=count>=Math.max(3,(deg>45?h:w)*.03);
+   if(present&&!ink)bands++;
+   ink=present;
+ }
+ if(bands<3)return;
+ return {deg,dark,low,high};
+}
+function orient(c,{deg,dark,low,high},flip){
+ const out=document.createElement('canvas');
+ const a=(deg+(flip?180:0))*Math.PI/180,x=Math.abs(Math.cos(a)),y=Math.abs(Math.sin(a));
+ out.width=Math.round(x*c.width+y*c.height);out.height=Math.round(x*c.height+y*c.width);
+ const ctx=out.getContext('2d',{willReadFrequently:true});
+ ctx.fillStyle=dark?'black':'white';ctx.fillRect(0,0,out.width,out.height);
+ ctx.translate(out.width/2,out.height/2);ctx.rotate(a);ctx.drawImage(c,-c.width/2,-c.height/2);
+ const image=ctx.getImageData(0,0,out.width,out.height),d=image.data;
+ for(let i=0;i<d.length;i+=4){
+  const y=(54*d[i]+183*d[i+1]+19*d[i+2])/256;
+  d[i]=d[i+1]=d[i+2]=255*(dark?high-y:y-low)/(high-low);
+ }
+ ctx.putImageData(image,0,0);
+ return out;
+}
+// A ruled nutrition table can be read as many small disconnected blocks.
+// Find thin lines crossing most of the panel using only a small luminance
+// sample. Never modify the source photo or remove short strokes.
+function ruledCopy(source){
+ const w=source.width,h=source.height;
+ if(!source.getContext||w*h>2150000||Math.min(w,h)<180)return;
+ const probe=document.createElement('canvas');
+ const scale=Math.min(1,390/Math.max(w,h));
+ const W=probe.width=Math.round(w*scale),H=probe.height=Math.round(h*scale);
+ const small=probe.getContext('2d',{willReadFrequently:true});
+ small.drawImage(source,0,0,W,H);
+ const rgba=small.getImageData(0,0,W,H).data;
+ const y=new Uint8Array(W*H),lum=new Uint32Array(256);
+ for(let i=0;i<y.length;i++){
+  const p=4*i;
+  y[i]=(rgba[p]*54+rgba[p+1]*183+rgba[p+2]*19)>>8;
+  lum[y[i]]++;
+ }
+ const pct=p=>{let t=0;for(let n=0;n<256;n++)if((t+=lum[n])>=y.length*p)return n;return 255};
+ const low=pct(.04),high=pct(.96),mid=pct(.5),diff=high-low;
+ if(diff<80)return;
+ const invert=high-mid>mid-low;
+ const threshold=low+diff*(invert?.47:.53);
+ const X=[],Y=[];
+ for(let r=0,i=0;r<H;r++)for(let c=0;c<W;c++,i++)
+   if(invert?y[i]>threshold:y[i]<threshold){X.push(c);Y.push(r)}
+ const ink=X.length/y.length;
+ if(ink<.035||ink>.42)return;
+ function detect(x,y,width,height){
+   const candidates=[];
+   const pad=Math.ceil(width*.11)+4;
+   const hist=new Uint16Array(height+2*pad);
+   const gates=new Uint16Array(hist.length);
+   for(let j=-10;j<=10;j++){
+     const slope=j*.01;
+     hist.fill(0);gates.fill(0);
+     for(let k=0;k<y.length;k++){
+       const i=Math.round(y[k]-slope*x[k])+pad;
+       hist[i]++;gates[i]|=1<<(x[k]*12/width);
+     }
+     for(let a=1;a<hist.length-1;a++){
+       const n=hist[a];
+       if(n<width*.61||n<hist[a-1]||n<hist[a+1]||gates[a]!==4095)continue;
+       let start=a,end=a;
+       while(hist[start-1]>width*.48)start--;
+       while(hist[end+1]>width*.48)end++;
+       if(end-start>Math.max(3,height*.014))continue;
+       candidates.push({slope,center:(start+end)/2-pad,half:(end-start+1)/2+.45,n});
+     }
+   }
+   const lines=[];
+   for(const l of candidates.sort((a,b)=>b.n-a.n)){
+     if(lines.some(m=>Math.abs(m.center-l.center+(m.slope-l.slope)*width/2)<Math.max(4,height*.018)))continue;
+     lines.push(l);
+   }
+   return lines;
+ }
+ const lines=detect(X,Y,W,H),cols=detect(Y,X,H,W);
+ if(lines.length<6||!cols.length||cols.length>3)return;
+ const out=document.createElement('canvas');out.width=w;out.height=h;
+ const ctx=out.getContext('2d',{willReadFrequently:true});
+ ctx.drawImage(source,0,0);
+ const im=ctx.getImageData(0,0,w,h),d=im.data;
+ for(let i=0;i<d.length;i+=4){
+   const v=(54*d[i]+183*d[i+1]+19*d[i+2])>>8;
+   d[i]=d[i+1]=d[i+2]=255*(invert?high-v:v-low)/diff;
+ }
+ ctx.putImageData(im,0,0);
+ {
+   ctx.strokeStyle='white';
+   for(const col of [false,true])for(const {slope,center,half} of (col?cols:lines)){
+     ctx.beginPath();ctx.lineWidth=2*half/scale;
+     const start=(center+.5)/scale;
+     ctx.moveTo(col?start:0,col?0:start);
+     if(col)ctx.lineTo(start+slope*h,h);else ctx.lineTo(w,start+slope*w);
+     ctx.stroke();
+   }
+ }
+ const compact=scanSize(out,1,720);
+ if(compact!==out)out.width=out.height=1;
+ return compact;
+}
+// A tightly framed table can lose every row but energy. Only try one
+// compact pass when the original supplies a single serving and calories.
+// A conflict, missing core value or implausible sum leaves it untouched.
+async function recoverRuled(worker,c,base,allowed){
+ const source=scanSize(c,2,1440);
+ let compact;
+ try{
+   compact=ruledCopy(source);
+   if(!compact||!allowed())return;
+   if(worker.setParameters)await worker.setParameters({tessedit_pageseg_mode:'6'});
+   if(!allowed())return;
+   const {data}=await worker.recognize(compact);
+   const text=data.text.slice(0,6000);
+   if(!allowed()||hasBound(text)||qualifiedFields(text).size)return;
+   const info=panelInfo(text),v=info.values;
+   if(info.ambiguous||info.column||info.issues.length||info.conflicts?.length||
+      info.grams.length+info.ml.length!==1||info.grams[0]!==base.grams[0]||info.ml[0]!==base.ml[0]||
+      !Object.entries(base.values).every(([k,n])=>v[k]===n)||
+      !['kcal','protein','carbs','fat'].every(k=>Number.isFinite(v[k])))return;
+   if(Math.abs(4*v.protein+4*v.carbs+9*v.fat-v.kcal)>Math.max(5,.15*v.kcal))return;
+   return text;
+ }finally{
+   if(compact)compact.width=compact.height=1;
+   if(source!==c)source.width=source.height=1;
+ }
+}
+// Reuse the existing worker, and only after every original view has
+// had a chance. An alternative reading must stand on its own and agree
+// with every value recognized on the original canvas.
+async function recoverOrientation(worker,canvas,text,allowed){
+ if(!allowed()||!canvas?.getContext||Math.max(canvas.width,canvas.height)>1800||
+    Math.min(canvas.width,canvas.height)<250||hasBound(text)||text.includes('OCR readings differ.'))return;
+ const base=panelInfo(text);
+ if(base.ambiguous||base.conflicts?.length||qualifiedFields(text).size)return;
+ if(base.grams.length+base.ml.length===1&&base.values.kcal>0&&Object.keys(base.values).length<=2&&
+    !base.issues.length&&!base.column&&Math.min(canvas.width,canvas.height)>=540&&
+    /nutri[tz]|valor[ei] (?:energetico|nutritivo)|栄養成分|nährwert/iu.test(text))
+   return recoverRuled(worker,canvas,base,allowed);
+ if(base.grams.length||base.ml.length||Object.keys(base.values).length>1||
+    base.issues.some(v=>/column|serving|unit/i.test(v)))return;
+ const axis=estimateAxis(canvas);
+ if(!axis)return;
+ const sideways=axis.deg>45;
+ if(!sideways&&!axis.dark)return;
+ const viable=[];
+ for(const flip of sideways?[false,true]:[true]){
+  if(!allowed())break;
+  const rotated=orient(canvas,axis,flip);
+  let read;
+  try{read=await scanText(worker,rotated,allowed,true)}finally{rotated.width=rotated.height=1}
+  const info=panelInfo(read);
+  if(info.ambiguous||info.issues.length||info.grams.length+info.ml.length!==1||
+      !(info.values.kcal>0)||Object.keys(info.values).length<5||
+      ['protein','fat','carbs'].filter(k=>info.values[k]!=null).length<2||
+      !Object.entries(base.values).every(([key,n])=>info.values[key]===n))continue;
+  viable.push(read);
+ }
+ return viable.length===1?viable[0]:undefined;
+}
+// An isolated split gram amount is never a number on its own.
+// Re-read this same canvas at a different scale, using the existing
+// second-pass budget. Accept only a complete, independent printed row.
+function splitMacro(r){
+ const p=r.info;
+ if(p.column||p.ambiguous||p.issues.length||p.grams.length+p.ml.length!==1||
+   !(p.values.kcal>0)||!/\bnutrition facts\b/i.test(r.text))return;
+ const matches=[...r.text.matchAll(/^[ \t]*(total (?:fat|carbohydrates?)|protein)[ \t]+(\d)[ \t]+(\d) *g[ \t]*$/gim)];
+ if(matches.length!==1)return;
+ const [row,name,a,b]=matches[0];
+ const key=/fat/i.test(name)?'fat':/^protein/i.test(name)?'protein':'carbs';
+ if(p.values[key]!=null||qualifiedFields(r.text).has(key)||
+    ['fat','protein','carbs'].filter(k=>p.values[k]!=null).length!==2)return;
+ return {row,name,key,a,b};
+}
+function completeMacro(first,second,part){
+ const a=first.info,b=second.info;
+ if(!part||b.column||b.ambiguous||b.issues.length||a.grams[0]!==b.grams[0]||a.ml[0]!==b.ml[0])return;
+ const {row,name,key,a:left,b:right}=part;
+ const line=second.text.split('\n').filter(s=>s.trim().toLowerCase()===name.toLowerCase()+' '+left+right+'g');
+ const limits=[...qualifiedFields(first.text)].sort(),other=[...qualifiedFields(second.text)].sort();
+ if(line.length!==1||limits.join()!==other.join()||!(b.values[key]>0)||
+    ['kcal','protein','carbs','fat'].some(k=>k!==key&&a.values[k]!==b.values[k])||
+    Object.entries(a.values).some(([k,v])=>b.values[k]!=null&&b.values[k]!==v))return;
+ const text=first.text.replace(row,()=>line[0]),check=panelInfo(text);
+ const v=check.values;
+ if(check.ambiguous||check.issues.length||v[key]!==b.values[key]||
+    Object.keys(v).length!==Object.keys(a.values).length+1||
+    Object.entries(a.values).some(([k,n])=>v[k]!==n)||
+    Math.abs(v.kcal-(v.fat*9+v.carbs*4+v.protein*4))>Math.max(5,.12*v.kcal))return;
+ return text;
+}
+async function scanText(worker,c,secondPass,automatic=false,disputed) {
   async function read(psm,source){
     if(worker.setParameters)await worker.setParameters({tessedit_pageseg_mode:String(psm)});
     const {text:output,confidence}= (await worker.recognize(source)).data;
@@ -414,24 +780,28 @@ async function scanText(worker,c,secondPass,automatic=false) {
   const enlarged=scanSize(c,3,automatic?1200:2000);
   const first=await read(11,enlarged);
   const dual=r=>r.info.issues.some(x=>x.includes('single nutrition column'));
-  if(!automatic&&dual(first)||first.score>=18||!secondPass())return first.text;
-  // Keep a single complete reading. Never combine digits from two passes.
+  const split=automatic&&splitMacro(first);
+  if(!automatic&&dual(first)||first.score>=18&&!split||!secondPass())return first.text;
+  // Never combine digits from two passes.
   try{
-    const next=await read(6,automatic?scanSize(c,2,1440):first.info.ambiguous?enlarged:scanSize(c,2));
+    const next=await read(split?11:6,automatic?scanSize(c,2,1440):first.info.ambiguous?enlarged:scanSize(c,2));
     // Preserve a column warning even if another pass missed its header.
-    if(first.info.column)return first.text;
-    if(next.info.column)return next.text;
     if(dual(next))return next.text;
     if(dual(first))return first.text;
     const basis=r=>[...r.info.grams.map(x=>x+'g'),...r.info.ml.map(x=>x+'ml')][0];
     if(basis(first)&&basis(next)&&basis(first)!==basis(next))return first.text+'\nPer '+basis(next);
+    if(split){
+      const confirmed=completeMacro(first,next,split);
+      if(confirmed)return confirmed;
+      if(next.info.values[split.key]!=null)return 'OCR readings differ. Check the original label.';
+    }
     if(automatic&&!first.score&&!next.score){
       // Use the strongest text reading, including front-facing brand names.
       // Never join noisy numbers or product codes across separate OCR passes.
       const quality=r=>Math.min(12,r.words.size)+r.confidence/15;
       return quality(next)>quality(first)?next.text:first.text;
     }
-    return next.score>first.score?next.text:first.text;
+    return agreedReading(first,next,disputed);
   }catch{return first.text}
 }
 export async function withReader(lang,signal,ms,job){
@@ -451,8 +821,8 @@ export async function withReader(lang,signal,ms,job){
   try{return await Promise.race([start(),stop])}
   finally{clearTimeout(timer);signal?.removeEventListener('abort',abort);end()}
 }
-export function readLabel(canvas,lang,signal){
-  return withReader(lang==='jpn'?'jpn+eng':'eng',signal,28000,(worker,active)=>scanText(worker,canvas,active));
+export function readLabel(canvas,lang,signal,disputed){
+  return withReader(lang==='jpn'?'jpn+eng':'eng',signal,28000,(worker,active)=>scanText(worker,canvas,active,false,disputed));
 }
 // A lookup may inform several photos. Keep a small private in-memory cache,
 // independent of the saved food library. Never cache a failure or aborted result.
@@ -501,7 +871,10 @@ async function lookup(code,signal){
   }finally{clearTimeout(timer);signal?.removeEventListener('abort',abort)}
 }
 function catalogProduct(code,p){
-  const values = {};
+  const values = {}, n=p.nutriments, unquantified=[];
+  // Bounds are evidence, even when a second normalized field contains
+  // the same threshold without its original qualifier.
+  const qualified=field=>!['','='].includes(String(n[field+'_modifier']??'').trim());
   for (const [id, name] of Object.entries({
     kcal: 'energy-kcal',
     protein: 'proteins',
@@ -534,9 +907,10 @@ function catalogProduct(code,p){
     k:'vitamin-k', cr:'chromium',mo:'molybdenum',choline:'choline',epa:'eicosapentaenoic-acid',dha:'docosahexaenoic-acid',
   })) {
     const aliases={b3:['vitamin-b3','niacin'],b5:['vitamin-b5'],b7:['vitamin-b7']};
-    const field=[name,...(aliases[id]||[])].find(k=>Number.isFinite(p.nutriments[k+'_100g']));
-    if(!field||/[<>≤≥-]/.test(p.nutriments[field+'_modifier']||''))continue;
-    const v=p.nutriments[field+'_100g'];
+    const field=[name,...(aliases[id]||[])].find(k=>Number.isFinite(n[k+'_100g'])||qualified(k));
+    if(!field)continue;
+    if(qualified(field)){unquantified.push(id);continue}
+    const v=n[field+'_100g'];
     if (Number.isFinite(v) && v>=0)
       values[id] =
         v *
@@ -546,19 +920,29 @@ function catalogProduct(code,p){
             ? 1000
             : 1);
   }
-  const n=p.nutriments;
   const kj=n['energy-kj_100g']??n.energy_100g,salt=n.salt_100g;
-  if(values.kcal==null&&Number.isFinite(kj)&&kj>=0&&!n['energy-kj_modifier'])values.kcal=kj/4.184;
-  if(values.na==null&&Number.isFinite(salt)&&salt>=0&&!n.salt_modifier)values.na=salt*1000/2.5;
+  if(values.kcal==null&&!unquantified.includes('kcal')){
+    if(qualified('energy-kj')||qualified('energy'))unquantified.push('kcal');
+    else if(Number.isFinite(kj)&&kj>=0)values.kcal=kj/4.184;
+  }
+  if(values.na==null&&!unquantified.includes('na')){
+    if(qualified('salt'))unquantified.push('na');
+    else if(Number.isFinite(salt)&&salt>=0)values.na=salt*1000/2.5;
+  }
   if(badPanel(values))throw Error('Product data has conflicting units. Check the label.');
   if(!Object.keys(values).length)throw Error('No compatible data. Check the label.');
-  const volume=[p.product_quantity_unit,p.serving_quantity_unit,p.nutrition_data_per,p.quantity,p.serving_size]
-    .some(x=>/(?:^|\d|\s)(?:ml|cl|dl|l|fl\.? oz)\b/i.test(String(x??'')));
+  // A household serving can be expressed in ml even when the food is
+  // sold and tabulated by mass. Explicit product units outrank serving hints.
+  const hasVolume=x=>/(?:^|\d|\s)(?:ml|cl|dl|l|fl\.?\s*oz)\b/i.test(String(x??''));
+  const hasMass=x=>/(?:^|\d|\s)(?:kg|g|grams?)\b/i.test(String(x??''));
+  const pack=[p.product_quantity_unit,p.quantity];
+  const volume=hasVolume(p.nutrition_data_per)||pack.some(hasVolume)||
+    (!pack.some(hasMass)&&!hasMass(p.nutrition_data_per)&&[p.serving_quantity_unit,p.serving_size].some(hasVolume));
   const norm=x=>typeof x==='string'?x.trim().slice(0,120):'';
   return {
     barcode:code,name:norm(p.product_name)||norm(p.product_name_ja)||norm(p.product_name_en)||code,
     ingredients:[p.brands,p.categories,p.ingredients_text].filter(v=>typeof v==='string').join(' ').slice(0,800),
-    values,grams:100,...(volume?{basisUnit:'ml',ml:100}:{}),fetchedAt:Date.now(),
+    values,...(unquantified.length?{unquantified}:{}),grams:100,...(volume?{basisUnit:'ml',ml:100}:{}),fetchedAt:Date.now(),
     source:'Open Food Facts · '+code+' · ODbL',url:'https://world.openfoodfacts.org/product/'+code,
     note:'Check serving and 100 '+(volume?'ml':'g')+' basis against package',
   };
@@ -579,6 +963,17 @@ export async function readPanels(images,signal){
         try{
           const text=await scanText(worker,c,()=>active()&&ready()&&deadline-Date.now()>1500*(images.length-i),true);
           if(active())texts[i]=text;
+        }catch{}
+      }
+      // A hard stop still terminates the worker. Reserve time for
+      // completion and avoid inspecting barcode-only or unrelated views.
+      const allowed=()=>active()&&ready()&&deadline-Date.now()>2200;
+      for(const [i,c] of images.entries()){
+        if(!allowed())break;
+        if(codes[i]||/\b(?:menu|receipt|subtotal|gtin|lot no)\b|レシート|メニュー/iu.test(texts[i]))continue;
+        try{
+          const recovered=await recoverOrientation(worker,c,texts[i],allowed);
+          if(recovered&&active())texts[i]=recovered;
         }catch{}
       }
     }).catch(()=>{}):Promise.resolve();

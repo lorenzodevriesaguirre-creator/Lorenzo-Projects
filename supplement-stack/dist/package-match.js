@@ -1,7 +1,7 @@
 // The catalogue describes packages. It does not describe how much was eaten.
 // Keep package identity, declared basis and consumed quantity independent.
-import {gtin,badPanel,panelInfo} from './label.js?v=18';
-import {officialDrink,namedDrink} from './evidence.js?v=18';
+import {gtin,badPanel,panelInfo} from './label.js?v=21u';
+import {officialDrink,namedDrink} from './evidence.js?v=21u';
 import {meijiFoods} from './package-index.js?v=18';
 import {arlaFoods,regionalFoods} from './package-europe.js?v=18';
 import {artwork} from './package-art.js?v=18';
@@ -480,7 +480,7 @@ function printedMinerals(item,panels){
         // The generic parser rounds salt-derived sodium to mg. Retain the
         // precision of the declared salt only when the two readings agree.
         const mg=n*1000/(jp?2.54:2.5);
-        if(!agrees(Math.round(mg),info.values.na))continue;
+        if(!agrees(mg,info.values.na))continue;
         v=mg*100/basis;
       }else{
         if(!agrees(n,info.values[key]))continue;

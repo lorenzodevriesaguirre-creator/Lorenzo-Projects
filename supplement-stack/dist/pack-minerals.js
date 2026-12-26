@@ -1,7 +1,8 @@
 // Independent OCR check for a single associated nutrition panel. Every
 // recovered quantity is printed explicitly and remains a reviewable estimate.
-import {badPanel} from './label.js?v=18';
-import {nutrients} from './references.js?v=18';
+import {panelFromText} from './product-proof.js?v=21n';
+import {badPanel} from './label.js?v=21u';
+import {nutrients} from './references.js?v=21n';
 
 const norm=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/[μµ]/g,'u')
  .replace(/\bmcg\b/g,'ug').replace(/[ \t]+/g,' ').trim();
@@ -15,7 +16,8 @@ const fixedLabels={
  'calories':'kcal','total fat':'fat','fat, total':'fat','protein':'protein','total carbohydrate':'carbs','total carbohydrates':'carbs','carbohydrate':'carbs','sodium':'na',
  'total sugars':'sugar','dietary fiber':'fiber','includes':'added',
  'iron':'fe','calcium':'ca','potassium':'potassium','magnesium':'mg','zinc':'zn','phosphorus':'p','selenium':'se','iodine':'iodine','copper':'cu','manganese':'mn',
- 'vitamin d':'d','vitamin d3':'d','vitamin c':'c','vitamin b1':'b1','vitamin b2':'b2','vitamin b6':'b6','vitamin b12':'b12',
+ 'vitamin a':'a','vitamin k':'k','vitamin e':'e','folate':'b9','choline':'choline',
+ 'molybdenum':'mo','chromium':'cr','vitamin d':'d','vitamin d3':'d','vitamin c':'c','vitamin b1':'b1','vitamin b2':'b2','vitamin b6':'b6','vitamin b12':'b12',
  'thiamin':'b1','thiamine':'b1','riboflavin':'b2','biotin':'b7','pantothenic acid':'b5','niacin':'b3'
 };
 const fieldNames=new RegExp('^('+Object.keys(fixedLabels).sort((a,b)=>b.length-a.length).join('|')+')(?=[: (0-9<≤]|$)');
@@ -58,6 +60,18 @@ function usAmount(rec,k){
  if(!rec)return;
  let {text,next}=rec;
  if(k==='kcal'&&/^\d{1,3}$/.test(text))text+=' kcal';
+ // Only explicit equivalent units are comparable to the diary. Do not
+ // turn a generic IU, RE, µg folic acid or %DV into a diary amount.
+ if(k==='a'||k==='b9'){
+   const form=k==='a'?'rae':'dfe';
+   const m=/^(\d{1,4}(?:\.\d{1,3})?)\s*ug\s+(rae|dfe)\b(.*)$/.exec(text);
+   if(!m||m[2]!==form)return;
+   const tail=m[3].trim();
+   const rest=k==='b9'?tail.replace(/^\(\d+(?:\.\d+)?\s*ug folic acid\)\s*/,''):tail;
+   const pct=percentage.exec(rest);
+   if(rest&&(!pct||pct[0]!==rest))return;
+   return plausible(k,+m[1],pct?+pct[1]:null)?+m[1]:undefined;
+ }
  const z=readAmount(text,k);
  if(!z)return;
  let tail=z.rest;
@@ -210,6 +224,34 @@ function brazil(lines,item,n,unit){
  return out;
 }
 
+// On a paired front/back read we only trust one package declaration.
+// The OCR and independent portion reading have to agree on the basis,
+// all four macros and sodium. Scaling happens after this comparison.
+function regionalPanel(panels,item,n,unit){
+ const declaration=/(?:valori|informazioni|dichiarazione)\s+nutrizional[ei]\b|栄養成分(?:表示)?/iu;
+ const which=panels.map((s,i)=>typeof s==='string'&&declaration.test(s)?i:-1).filter(i=>i>=0);
+ if(!which.length)return;
+ if(which.length!==1||panels.some(s=>s!=null&&(typeof s!=='string'||s.length>6500)))return false;
+ const i=which[0],raw=panels[i].normalize('NFKC');
+ if(panels.some((s,j)=>j!==i&&/(?:nutrition facts|supplement facts|serving size|エネルギー|食塩相当量|(?:\d+)\s*kcal|carboidrati|proteine\s+\d)/iu.test(s)))return false;
+ if((raw.match(new RegExp(declaration,'giu'))||[]).length!==1||
+   /(?:supplement facts|nutrition facts|nutrition information|調理後|調理時|牛乳を|栄養機能食品.*栄養成分.*栄養成分|ゆでた後|調製後|希釈後|溶かした|(?:per|a)\s+porzion[ei]\b|ricostituit[oa]|preparat[oa]\b|integrator[ei]\b|≦|未満|以上|以下|[<>≤≥~〜～]|[0-9]\s*[-–]\s*[0-9])/iu.test(raw))return false;
+ const table=panelFromText(raw);
+ if(!table||table.unit!==unit||table.manufacturerEstimate)return false;
+ const {quantity,values}=table;
+ if(quantity!==100&&!near(quantity,n))return false;
+ if(!core.every(k=>near(values[k],item.values[k]*quantity/100,k==='na'?.51:.001)))return false;
+ const result={};
+ for(const [k,v]of Object.entries(values)){
+   if(core.includes(k)||!Number.isFinite(v)||v<0)continue;
+   const dv=nutrients[k]?.[2];
+   if(!dv||v>dv*3)continue;
+   if(Number.isFinite(item.values[k])&&!near(v,item.values[k]*quantity/100,.005))return false;
+   if(['a','d','k','c','b1','b2','b3','b5','b6','b7','b12','ca','fe','zn','cu','mn','p','potassium','mg','se','cr','mo','iodine'].includes(k))
+     result[k]=v*n/quantity;
+ }
+ return {i,result};
+}
 export function applyPanelMinerals(item,{panels=[]}={}){
  if(!item?.providerEstimate||!item.values||item.userWeight||item.match||item.code||item.barcode||
     item.confirmed||item.published?.length||item.published===true||item.basisUnit==='serving'||item.servings!=null&&item.servings!==1||
@@ -219,6 +261,9 @@ export function applyPanelMinerals(item,{panels=[]}={}){
  if(!['ml','g'].includes(unit)||!Number.isFinite(n)||n<1||n>2000||
     unit==='ml'&&!near(item.grams,n)||unit==='g'&&item.ml!=null||
     core.some(k=>item.upperBounds?.includes?.(k)||item.traces?.includes?.(k))||!core.every(k=>Number.isFinite(item.values[k])))return item;
+ const regional=regionalPanel(panels,item,n,unit);
+ if(regional===false)return item;
+ if(regional)return keepReadings(item,n,regional.i,regional.result);
  const tables=[],others=[];
  for(const [i,text] of panels.entries()){
   if(!text)continue;
@@ -239,6 +284,9 @@ export function applyPanelMinerals(item,{panels=[]}={}){
  if(tables.length!==1)return item;
  const [{i,body}]=tables;
  const result=(brHeader(body[0])?brazil:body[0].startsWith('nutrition facts')?us:australia)(body,item,n,unit,others);
+ return keepReadings(item,n,i,result);
+}
+function keepReadings(item,n,i,result){
  if(!result)return item;
  const values={...item.values},keys=[],panelPhotos={...item.panelPhotos};
  for(const [k,v]of Object.entries(result)){

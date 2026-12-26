@@ -1,6 +1,6 @@
 import { bLabel } from './data.js?v=7e';
-import { taken } from './store.js?v=18';
-import { nutritionSum,needsConversion,niacinFor } from './meals.js?v=18';
+import { taken } from './store.js?v=21n';
+import { nutritionSum,needsConversion,niacinFor,amountFor,estimatedField } from './meals.js?v=21n';
 
 // US tables use the boundaries 14–18, 19–30 and 31–50. A pair is male / female.
 const base = {
@@ -242,8 +242,12 @@ const bKeys = [
   'mo',
   'inositol',
 ];
+// Keep evidence out of the numeric nutrient dictionary and saved-state schema.
+const supplementDetails=new WeakMap();
 export function supplementValues(day, additional = []) {
   const nutrients = {};
+  const details=new Map();
+  supplementDetails.set(nutrients,details);
   const add = (key, n) => {
     nutrients[key] = (nutrients[key] ?? 0) + n;
   };
@@ -253,9 +257,37 @@ export function supplementValues(day, additional = []) {
     if (item.id === 'k2') add('k', item.amount);
     if (item.id === 'mg') add('mg', item.amount);
   }
-  for (const item of additional)
-    for (const [key, n] of Object.entries(item.values)) add(key, (n * item.grams) / 100);
+  for (const item of additional) {
+    for (const key of Object.keys(item.values)) {
+      const amount = amountFor(item, key);
+      if(amount==null)continue;
+      add(key,amount);
+      if(!details.has(key))details.set(key,{sources:new Set(),estimated:false,partial:false});
+      const detail=details.get(key);
+      if(estimatedField(item,key)){
+        detail.estimated=true;
+        detail.sources.add(item.match?.source||item.source||item.name);
+      }
+      if(nutritionSum([item],key).partial)detail.partial=true;
+    }
+  }
   return nutrients;
+}
+// A corrected total is not a measurement of its individual forms. Keep
+// the original evidence intact for undo and omit only inconsistent table
+// components from the comparison. Explicit panel readings remain visible.
+function componentBasis(items,id,key){
+  let conflict=false;
+  const usable=items.filter(x=>{
+    const total=amountFor(x,id),component=amountFor(x,key);
+    if(total==null||component==null||!x.manual?.includes?.(id)||
+      component<=(id==='b9' ? .6 : 1)*total+Math.max(.000001,total*.000001))return true;
+    conflict=true;
+    return ['manual','printed','published','scanned','typed','confirmedKeys'].some(k=>x[k]?.includes?.(key))||
+        !!x.verifiedColumn?.keys?.includes?.(key);
+  });
+  const sum=nutritionSum(usable,key);
+  return {...sum,conflict,partial:conflict||sum.partial};
 }
 export function coverage(items, supps, profile, mode = 'personal', foodOnly = false) {
   const ref = references(profile);
@@ -263,20 +295,34 @@ export function coverage(items, supps, profile, mode = 'personal', foodOnly = fa
     let { value: food, partial } = nutritionSum(items, id);
     if (id === 'b3' && food != null) {
       food=items.reduce((sum,x)=>sum+(niacinFor(x)??0),0);
-      partial ||= items.some(x=>needsConversion(x)&&!Number.isFinite(x.values?.trp));
+      const raw=items.filter(needsConversion);
+      partial ||= raw.length>0&&nutritionSum(raw,'trp').partial;
     }
-    if (id === 'k' && items.some((x) => x.code)) partial = true; // SR reports K1
+    if(id==='k'&&items.some(x=>{
+      if(!Number.isFinite(x.values?.k)||x.manual?.includes?.('k'))return false;
+      const matched=x.match?.keys?.includes?.('k');
+      const code=matched?x.match?.code:x.code;
+      const source=matched?x.match?.source:x.source;
+      // The verified Japanese total includes K1 and the table's K2 equivalents.
+      // SR, FNDDS and CoFID K1 alone cannot stand for all dietary vitamin K.
+      if(/^jp\d{5}$/.test(code)&&/^MEXT Japan 2023/.test(source||''))return false;
+      if(x.extraTable&&x.extraTable===x.code&&x.extraKeys?.includes?.('k'))return false;
+      return !!code||/USDA|FNDDS|CoFID|phylloquinone|vitamin K1/i.test(source||'');
+    }))partial=true;
     if (food == null) partial = true;
+    const foodPartial=partial;
+    const supplement=foodOnly?null:supplementDetails.get(supps)?.get(id);
     const sup = supps[id] ?? 0;
-    const total = food == null && !sup ? null : (food ?? 0) + sup;
+    const total = food == null && supps[id] == null ? null : (food ?? 0) + sup;
     const amount = foodOnly ? food : total;
     const target = mode === 'dv' ? dv : ref.target[id];
     const ul = ref.ul[id];
-    let basis = total,
+    let componentConflict=false, basis = total,
       scope = 'Total intake',
       limitUnit = unit;
     if (id === 'a') {
-      const retinol=nutritionSum(items,'retinol');
+      const retinol=componentBasis(items,id,'retinol');
+      componentConflict=retinol.conflict;
       basis=retinol.value;
       scope='Preformed retinol in food only'+(basis==null?' · Not reported':retinol.partial?' · Partial data':'');
       limitUnit = 'µg';
@@ -290,12 +336,16 @@ export function coverage(items, supps, profile, mode = 'personal', foodOnly = fa
       if (id === 'b3') limitUnit = 'mg';
     }
     if (id === 'b9') {
-      basis = nutritionSum(items, 'folic').value;
+      const folic=componentBasis(items,id,'folic');
+      componentConflict=folic.conflict;
+      basis=folic.value;
       limitUnit = 'µg';
       scope =
         'Added folic acid only. DFE and supplemental methylfolate cannot be compared directly with this limit';
     }
-    const review = ul && basis != null && basis >= ul;
+    if(componentConflict)scope+=' · Check the edited total against the '+(id==='a'?'retinol':'folic acid')+' amount';
+    // A serving divided into units and multiplied back can lose a few ULPs.
+    const review = ul && basis != null && (basis>=ul||Math.abs(basis-ul)<=Number.EPSILON*8*ul);
     return {
       id,
       label,
@@ -304,7 +354,11 @@ export function coverage(items, supps, profile, mode = 'personal', foodOnly = fa
       sup,
       total,
       amount,
-      partial,
+      partial:partial||!!supplement?.partial,
+      foodPartial,
+      supplementPartial:!!supplement?.partial,
+      supplementEstimated:!!supplement?.estimated,
+      supplementSources:supplement?[...supplement.sources]:[],
       dv,
       target,
       personal: ref.target[id],
@@ -313,6 +367,7 @@ export function coverage(items, supps, profile, mode = 'personal', foodOnly = fa
       basis,
       scope,
       limitUnit,
+      ...(componentConflict?{componentConflict}:{}),
       review,
       percent: target && amount != null ? (amount / target) * 100 : null,
     };

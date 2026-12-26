@@ -16,6 +16,82 @@ export const worldStats = Object.freeze(Object.fromEntries(
 // Each phrase identifies an entire preparation. Adding an ingredient or modifier
 // invalidates an automatic match, even when a partial search result is available.
 const vocabulary = `
+jp01024 Japanese pancake mix powder|ホットケーキミックス粉|ホットケーキミックス粉末
+jp01147 Karaage coating mix|から揚げ粉|唐揚げ粉|からあげ粉
+jp01207 Rich shokupan|リッチ食パン|食パンリッチタイプ
+jp01208 Japanese whole wheat bread|日本の全粒粉パン
+jp01179 Raw wheat spring roll wrapper|春巻きの皮生|生の春巻きの皮
+jp01079 Dry panko breadcrumbs|dry panko|dried panko breadcrumbs|乾燥パン粉|乾燥したパン粉
+jp01093 Zengayu white rice porridge|全粥白米|白米の全粥|白米の全がゆ
+jp01118 Sekihan|Japanese red bean rice sekihan|赤飯|お赤飯
+jp02047 Japanese sweet potato tempura with skin|皮付きさつまいもの天ぷら|さつまいもの天ぷら皮付き
+jp02063 Raw Japanese potato with skin|皮付きじゃがいも生|生じゃがいも皮付き
+jp02064 Microwaved Japanese potato with skin|皮付きじゃがいもレンジ加熱|じゃがいも皮付き電子レンジ調理
+jp02017 Peeled raw Japanese potato|皮なしじゃがいも生|皮をむいた生じゃがいも
+jp04002 Boiled whole azuki beans|boiled whole adzuki beans|ゆであずき無糖|ゆで小豆無糖|小豆ゆで無糖
+jp04072 Boiled whole mung beans|ゆで緑豆|緑豆ゆで
+jp04113 Kinu atsuage|silken atsuage|絹厚揚げ|絹生揚げ
+jp04044 Steamed tofu chikuwa|蒸し豆腐ちくわ|豆腐ちくわ蒸し
+jp06033 Boiled Japanese okra|ゆでオクラ|オクラゆで|茹でオクラ
+jp06061 Raw Japanese cabbage|生キャベツ|キャベツ生|生のキャベツ
+jp06062 Boiled Japanese cabbage|ゆでキャベツ|キャベツゆで|茹でキャベツ
+jp06065 Raw Japanese cucumber|生きゅうり|きゅうり生|生のきゅうり
+jp06094 Stir fried shishito peppers|ししとう炒め|ししとうの油炒め
+jp06103 Peeled raw Japanese ginger|皮なし生しょうが|生しょうが皮なし
+jp06135 Boiled peeled daikon|peeled boiled daikon radish|皮なし大根ゆで|ゆで大根皮なし
+jp06153 Raw Japanese onion|生玉ねぎ|玉ねぎ生|生のたまねぎ
+jp06183 Raw red Japanese cherry tomatoes|赤いミニトマト生|赤ミニトマト生|生の赤ミニトマト
+jp06185 Japanese tomato juice with added salt|トマトジュース有塩|有塩トマトジュース|トマトジュース食塩添加
+jp06340 Japanese tomato juice without added salt|無塩トマトジュース|食塩無添加トマトジュース|トマトジュース食塩無添加
+jp06206 Stir fried bitter melon|stir fried goya|ゴーヤ炒め|ゴーヤの油炒め
+jp06215 Boiled peeled Japanese carrot|ゆでにんじん皮なし|皮なし人参ゆで
+jp06267 Raw Japanese spinach|生ほうれん草|ほうれん草生|生のほうれん草
+jp06268 Boiled Japanese spinach|ほうれん草ゆで|茹でほうれん草
+jp06269 Japanese frozen spinach|冷凍ほうれん草|ほうれん草冷凍
+jp06372 Boiled frozen Japanese spinach|冷凍ほうれん草ゆで|ゆでた冷凍ほうれん草
+jp06373 Stir fried frozen Japanese spinach|冷凍ほうれん草の油炒め|冷凍ほうれん草炒め
+jp06287 Raw soybean sprouts|raw soya bean sprouts|生大豆もやし|大豆もやし生
+jp06314 Raw Japanese leaf lettuce|生リーフレタス|リーフレタス生
+jp07006 生のアボカド|生アボカド
+jp08017 Boiled buna shimeji|boiled brown beech mushrooms|ゆでぶなしめじ|ぶなしめじゆで
+jp10144 Raw farmed Atlantic salmon with skin|養殖アトランティックサーモン皮付き生|生アトランティックサーモン養殖皮付き
+jp10438 Raw skinless farmed Atlantic salmon|養殖アトランティックサーモン皮なし生|生アトランティックサーモン養殖皮なし
+jp10439 Boiled skinless farmed Atlantic salmon|養殖アトランティックサーモン皮なし水煮
+jp10154 Raw Japanese chub mackerel|生まさば|真さば生
+jp10156 Grilled Japanese chub mackerel|grilled masaba|焼き真さば|焼きマサバ|真さば焼き
+jp10466 Steamed asari clams|steamed Manila clams|蒸しあさり|あさり蒸し
+jp10472 Steamed madako octopus|蒸し真だこ|蒸しマダコ
+jp11273 Grilled gyutan|grilled gyutan beef tongue|牛タン焼き|焼き牛タン
+jp11101 Boiled Japanese beef tendon|ゆで牛すじ|牛すじゆで|茹で牛すじ
+jp11104 Japanese roast beef|日本のローストビーフ
+jp11175 Japanese boneless ham|ボンレスハム
+jp11176 Japanese loin ham|Japanese rosu ham|国産ロースハム
+jp11303 Boiled Japanese loin ham|ゆでロースハム|ロースハムゆで
+jp11304 Grilled Japanese loin ham|焼きロースハム|ロースハム焼き
+jp11306 Boiled Japanese pork wiener|ゆでポークウインナーソーセージ|ポークウインナーゆで
+jp11307 Grilled Japanese pork wiener|焼きポークウインナーソーセージ|ポークウインナー焼き
+jp11195 Japanese yakibuta|yakibuta|焼き豚|焼豚
+jp12002 Raw Japanese quail egg|生うずら卵|うずら卵生
+jp12004 Raw Japanese hen egg|生鶏卵|生卵全卵
+jp12005 Boiled Japanese hen egg|ゆで鶏卵|ゆで卵全卵
+jp12021 Japanese medamayaki fried egg|medamayaki|目玉焼
+jp12010 Raw Japanese egg yolk|生卵黄|卵黄生|生の卵黄
+jp12011 Boiled Japanese egg yolk|ゆで卵黄|ゆで卵の黄身|卵黄ゆで
+jp12014 Raw Japanese egg white|生卵白|卵白生|生の卵白
+jp12015 Boiled Japanese egg white|ゆで卵白|ゆで卵の白身|卵白ゆで
+jp13003 Japanese regular milk|普通牛乳|国産普通牛乳
+jp13025 Japanese plain unsweetened full fat yogurt|全脂無糖ヨーグルト|無糖全脂ヨーグルト
+jp13053 Japanese unsweetened low fat yogurt|低脂肪無糖ヨーグルト|無糖低脂肪ヨーグルト
+jp13054 Japanese unsweetened nonfat yogurt|無脂肪無糖ヨーグルト|無糖無脂肪ヨーグルト
+jp15070 Japanese cream bun|Japanese custard cream bun|クリームパン
+jp15071 Japanese jam bread|Japanese jam bun|ジャムパン
+jp15072 Japanese chocolate cornet|choco corone|チョココロネ|チョコレートコロネ
+jp15132 Melonpan|melon pan|Japanese melon bread|メロンパン
+jp15170 Japanese strawberry shortcake|いちごショートケーキ|苺のショートケーキ
+jp17085 Okonomiyaki sauce|お好み焼きソース
+jp17042 Japanese whole egg mayonnaise|全卵マヨネーズ|マヨネーズ全卵型
+jp17043 Japanese egg yolk mayonnaise|卵黄マヨネーズ|マヨネーズ卵黄型
+jp18055 Kaki fry|kaki furai|Japanese breaded fried oysters|カキフライ|牡蠣フライ
 jp01004 Japanese dry oatmeal|オートミール乾
 jp01026 Shokupan|角形食パン|食パン
 jp01174 Toasted shokupan|食パン焼き|トーストした食パン
@@ -97,6 +173,11 @@ jp04053 Adjusted Japanese soy milk|調製豆乳
 jp04054 Malt coffee soy drink|豆乳飲料麦芽コーヒー
 jp05018 Roasted sesame seeds|いりごま
 jp06015 Raw edamame|枝豆生
+uk13504 steamed broccoli|broccoli steamed|steamed green broccoli|broccoli al vapore|蒸しブロッコリー|蒸したブロッコリー
+ch1025 steamed spinach|spinach steamed|spinaci al vapore|蒸しほうれん草
+ch1002 steamed carrots|steamed carrot|carote al vapore|蒸しにんじん
+jp06397 Stir-fried broccoli|ブロッコリーの油炒め|ブロッコリーの油いため
+jp06359 Stir-fried spinach|ほうれん草の油炒め|炒めたほうれん草
 jp06016 Boiled edamame|edamame boiled|枝豆ゆで|ゆで枝豆
 jp06017 Frozen edamame|冷凍枝豆|冷凍えだまめ
 jp06066 Salt pickled Japanese cucumber|きゅうり塩漬

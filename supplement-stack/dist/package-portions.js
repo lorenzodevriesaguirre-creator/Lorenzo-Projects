@@ -1,6 +1,6 @@
 // Parse an explicit amount and package count separately. Only an exact
 // manufacturer entry can turn these measurements into a nutrition panel.
-import {weighedPackage} from './package-match.js?v=18';
+import {weighedPackage} from './package-match.js?v=21u';
 const markets=[
  ['Japan',/\b(?:japan|japanese)\b|日本(?:の)?/giu],
  ['UK',/\b(?:uk|united kingdom|britain|british)\b/giu],

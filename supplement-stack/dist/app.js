@@ -1,14 +1,15 @@
-import {inspectBackup,restoreChecked} from './backup.js?v=18';
-import { waterExport, waterMoments } from './analytics.js?v=18';
+import {inspectBackup,restoreChecked} from './backup.js?v=21n';
+import { waterExport, waterMoments } from './analytics.js?v=21n';
 import { exposure as loggedExposure } from './model.js?v=7e';
-import {csv,selection,when} from './util.js?v=10';
+import {csv,selection,when,entryMinute} from './util.js?v=21n';
 import {intakeSnapshot, routineDefaults, tripSetting} from './hydration-plan.js?v=18';
-import { logRecipe } from './meals.js?v=18';
-import { nutritionView } from './nutrition.js?v=18c';
-import { localDay, nightEnd, loggedMinute } from './adaptive.js?v=18';
-import { routineEditor, saveRoutine, moveForm, volume } from './routine-ui.js?v=18';
+import { logRecipe } from './meals.js?v=21n';
+import { nutritionView } from './nutrition.js?v=21u';
+import { reveal, selectTab, notify, retire, dismiss, prepareSheet, intakeChange, refreshPlot, restoreFocus, focusInView, presentTheme } from './motion.js?v=19m';
+import { localDay, nightEnd, loggedMinute } from './adaptive.js?v=21n';
+import { routineEditor, saveRoutine, moveForm, volume } from './routine-ui.js?v=21n';
 import { notificationSettings, setupPhone } from './notifications.js?v=18';
-import { reminderPlan } from './reminder-plan.js?v=18';
+import { reminderPlan } from './reminder-plan.js?v=21n';
 import {
   clock,
   dayKey,
@@ -27,7 +28,7 @@ import {
   sources,
 } from './data.js?v=7e';
 import { carryMarkup, renderCarry, setupCarry } from './carry.js?v=18';
-import { graphMarkup, setupGraphs } from './graphs.js?v=18';
+import { graphMarkup, setupGraphs, trackPlot } from './graphs.js?v=21n';
 import {
   activities,
   foodTotal,
@@ -36,7 +37,7 @@ import {
   periodTime,
   hydrationPrefs,
 } from './hydration-plan.js?v=18';
-import { chartReadout, drawHydration } from './hydration-chart.js?v=18';
+import { chartReadout, drawHydration } from './hydration-chart.js?v=21n';
 import {
   preferences,
   referencesMarkup,
@@ -44,7 +45,7 @@ import {
   parseTime,
   sleepLabels,
   readingHistory,
-} from './hydration-ui.js?v=18';
+} from './hydration-ui.js?v=21n';
 import { safety, review } from './information.js?v=18';
 import { icon, logo, horizon } from './visual.js?v=9';
 import {
@@ -59,11 +60,13 @@ import {
   taken,
   forecast,
   previous,
+  historyDoses,
+  wallDoses,
   stats,
   waterPlan,
   caffeineAt,
   schedule,
-} from './store.js?v=18';
+} from './store.js?v=21n';
 
 const $ = (id) => document.getElementById(id);
 const all = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -112,6 +115,7 @@ try {
   state = read(null, now);
   locked = true;
 }
+const hasOriginal = locked && typeof savedCopy === 'string' && savedCopy.length > 0;
 const { prefs, options, h } = state;
 let session = localDay(state, now);
 key = dayKey(session.date);
@@ -133,19 +137,21 @@ let active = 'home',
 let toastTimer;
 function toast(message, undo) {
   const toast = $('toast');
-  reveal(toast);
+  const replacing = toast.hasChildNodes();
   toast.textContent = $('save-warning').hidden ? message : 'Temporary copy · ' + message;
   if (undo) {
     const button = document.createElement('button');
     button.textContent = 'Undo';
     button.onclick = () => {
+      const keyboard = button.matches(':focus-visible');
       toast.replaceChildren();
-      undo();
+      undo(keyboard);
     };
     toast.append(button);
   }
+  notify(toast, replacing);
   clearTimeout(toastTimer);
-  toastTimer = setTimeout(() => toast.replaceChildren(), undo ? 4700 : 2800);
+  toastTimer = setTimeout(() => retire(toast), undo ? 4700 : 2800);
 }
 function storageWarning() {
   const warning = $('save-warning');
@@ -203,9 +209,7 @@ function persist() {
   save();
 }
 function appearance() {
-  const light = options.theme === 'system' ? !dark.matches : options.theme === 'light';
-  document.documentElement.dataset.theme = light ? 'light' : 'dark';
-  document.querySelector('meta[name="theme-color"]').content = light ? '#f5f7f8' : '#0b1014';
+  const light = presentTheme(options.theme);
   for (const sid of ids)
     document.documentElement.style.setProperty(
       '--graph-' + sid,
@@ -224,7 +228,7 @@ const updateGraphs = setupGraphs($('kinetics'), (comparison, basis) => ({
   planned: entries(schedule(day)),
   recent: Array.from({length:28}, (_,i)=>{
     const date=shift(session.date,i-27), record=state.days[dayKey(date)];
-    return {date:shortDate(date), doses:record?taken(record):[]};
+    return {date:shortDate(date), doses:wallDoses(record)};
   }),
   wake: water.routine.wake,
   bed: day.bed,
@@ -233,7 +237,7 @@ const updateGraphs = setupGraphs($('kinetics'), (comparison, basis) => ({
   now: nowMin,
   id: planId(day),
   comparison: scenario(comparison) ? entries(plan(comparison, day)) : null,
-}));
+}), refreshPlot, focusInView);
 function renderGraphs(){$('kinetics').dataset.day=key;updateGraphs()}
 $('nav').innerHTML = pages
   .filter((page) => !['carry', 'settings'].includes(page))
@@ -255,7 +259,7 @@ function header() {
     ? `<div class="brand-row"><span class="brand">${logo}Lorenzo Stack</span>
     <div class="clock"><button data-go="carry" aria-label="${day.vacation ? 'Travel kit' : 'School carry'}">${icon('bag', 19)}<span>${day.vacation ? 'Kit' : 'Carry'}</span></button><button data-go="settings" aria-label="Settings">${icon('gear',21)}</button></div></div>
     <div class="hero-copy">${horizon}<div class="eyebrow">${weekdays(session.date)}${nowMin>=1440?' · Overnight':''}</div><h1>${pretty(session.date, { month: 'long', day: 'numeric' })}</h1><div class="day-actions">${scenarioButton}<button class="edit-day" data-action="activity" aria-label="Edit today’s routine">${icon('edit',16)}Edit routine</button></div></div>`
-    : `<div class="subhead"><h1>${title}</h1>${active === 'analytics' && panel === 'history' ? (dayKey(selected) === key ? '' : '<button class="text" data-action="today">Today</button>') : scenarioButton}</div>`;
+    : `<div class="subhead"><h1${active === 'analytics' ? ' aria-label="Analytics, '+panels[panel]+'"' : ''}>${title}</h1>${active === 'analytics' && panel === 'history' ? (dayKey(selected) === key ? '' : '<button class="text" data-action="today">Today</button>') : scenarioButton}</div>`;
 }
 function scenarioSheet() {
   const regular = scenarios.map((item) => {
@@ -277,6 +281,7 @@ function scenarioSheet() {
 function modal(title, content) {
   $('toast').replaceChildren();
   const sheet = $('sheet');
+  prepareSheet(sheet);
   sheet.innerHTML = `<header class="section-title"><h2 id="sheet-title">${title}</h2>${btn('close', 'Close', 'close')}</header>${content}`;
   if (!sheet.open) sheet.showModal();
   sheet.scrollTop = 0;
@@ -311,11 +316,11 @@ function doseRow(item, d = day, date = key) {
   const stamp = done
     ? d.actual?.[item.id] == null
       ? 'Logged · time assumed'
-      : `${active === 'timeline' ? 'Logged' : 'Logged ' + time(d.actual[item.id])} · ${quantity(d.amounts?.[item.id] ?? item.amount, item.supplement)}${item.id === 'd3' ? ' + ' + quantity(d.amounts?.k2 ?? 100, 'k2') : ''}`
+      : `${active === 'timeline' ? 'Logged' : 'Logged ' + when(d.actual[item.id])} · ${quantity(d.amounts?.[item.id] ?? item.amount, item.supplement)}${item.id === 'd3' ? ' + ' + quantity(d.amounts?.k2 ?? 100, 'k2') : ''}`
     : skipped
       ? 'Skipped'
       : role + ' · ' + doseQty(item);
-  const scheduled = active === 'analytics' && !done ? `${time(item.minute)} · ` : '';
+  const scheduled = active === 'analytics' && !done ? `${when(item.minute)} · ` : '';
   const editOnly =
     !!item.review || (!done && item.carry && item.minute < nowMin) || skipped || date !== key;
   const details = `${item.locked && !done ? 'Locked · ' : item.manual && !done ? 'Manual · ' : ''}${(item.review || (date === key && item.minute < nowMin && item.carry)) && !done && !skipped ? 'Review · ' : ''}${scheduled}${stamp}${item.extra ? ' · earlier scenario' : ''}`;
@@ -461,7 +466,7 @@ function home() {
 function totals(d) {
   const items = entries(schedule(d)),
     logged = taken(d);
-  return `<details><summary>Daily totals</summary><table><thead><tr><th>Supplement</th><th>Plan</th><th>Logged</th></tr></thead><tbody>${ids.map((id) => `<tr><td>${supplements[id].name}</td><td>${quantity(total(items, id), id)}</td><td>${quantity(total(logged, id), id)}</td></tr>`).join('')}</tbody></table><p class="caption">Magnesium shows the separate tablets. Each B capsule adds 10 mg on the cited label.</p></details>`;
+  return `<details><summary>Daily totals</summary><table role="table" class="dose-summary"><thead role="rowgroup"><tr role="row"><th role="columnheader" scope="col">Supplement</th><th role="columnheader" scope="col">Plan</th><th role="columnheader" scope="col">Logged</th></tr></thead><tbody role="rowgroup">${ids.map((id) => `<tr role="row"><td role="cell">${supplements[id].name}</td><td role="cell">${quantity(total(items, id), id)}</td><td role="cell">${quantity(total(logged, id), id)}</td></tr>`).join('')}</tbody></table><p class="caption">Magnesium shows the separate tablets. Each B capsule adds 10 mg on the cited label.</p></details>`;
 }
 // Keep the split fixed while the user works. A minute tick must never fold
 // the row under their finger. Now and tab entry bring it up to date.
@@ -575,6 +580,12 @@ function agendaStop(group, next) {
     </article>`;
 }
 
+function updateTimelineClock() {
+  const label = $('timeline-clock');
+  if (!label) return;
+  label.textContent = time(nowMin);
+  label.parentElement.setAttribute('aria-label', 'Jump to now, ' + time(nowMin));
+}
 function timeline() {
   const groups = agendaGroups();
   const next = groups.find((g) => g.at >= nowMin && g.events.some(pendingEvent));
@@ -596,14 +607,22 @@ function timeline() {
         ? `<span>${summary.done} of ${summary.count} logged</span><button class="text" data-action="routine">Edit routine</button>`
         : `<span>${summary.done}/${summary.count} doses · ${ml(water.recorded)} water</span><button class="text" data-action="activity">Edit routine</button>`;
   const saved = all('#timeline .day-tools details').map((x) => x.open);
-  $('timeline').innerHTML = `<div class="day-bar">
+  // Keep the bar mounted across filter changes so a second tap starts from
+  // the current highlight position and leaves the active control in place.
+  if (!$('timeline-events')) $('timeline').innerHTML = `<div class="day-bar">
       <div class="segment" role="group" aria-label="Show events">${Object.entries(filters)
         .map(
           ([id, label]) =>
-            `<button data-show="${id}" aria-pressed="${id === timelineFilter}">${label}</button>`,
+            `<button data-show="${id}" aria-controls="timeline-events">${label}</button>`,
         )
         .join('')}</div>
-      <button class="text now-button" data-action="now" aria-label="Jump to now, ${time(nowMin)}">Now<time id="timeline-clock">${time(nowMin)}</time></button></div>
+      <button class="text now-button" data-action="now">Now<time id="timeline-clock"></time></button></div>
+    <div id="timeline-events"></div>`;
+  updateTimelineClock();
+  for (const filter of all('#timeline [data-show]')) {
+    filter.setAttribute('aria-pressed', filter.dataset.show === timelineFilter);
+  }
+  $('timeline-events').innerHTML = `
     ${info ? `<div class="day-info">${info}</div>` : ''}
     ${earlier.length ? `<button class="earlier" data-action="earlier" aria-expanded="${expanded}" aria-controls="earlier-list">${icon('down', 16)}${expanded ? 'Hide earlier' : 'Earlier today'}<span>${!expanded && unseen ? unseen+' not logged' : earlierCount+(earlierCount===1?' entry':' entries')}</span></button>` : ''}
     <div class="flow" id="earlier-list" ${expanded ? '' : 'hidden'}>${earlier.map((g) => agendaStop(g, next)).join('')}</div>
@@ -640,7 +659,7 @@ function renderPack() {
   const items = carryList();
   const n = items.filter((x) => day.packed[x.id]).length;
   $('packing').hidden = !items.length;
-  $('packing').querySelector('summary').innerHTML = `${icon('timeline',18)}Packing list <span>${n} of ${items.length}</span>`;
+  $('packing').querySelector('summary').innerHTML = `${icon('timeline',18)}Packing list <span aria-live="polite" aria-atomic="true">${n} of ${items.length}</span>`;
   $('packed').innerHTML =
     items
       .map(
@@ -657,7 +676,7 @@ function records(date) {
     .sort((a, b) => b.at - a.at)
     .map(
       (v) =>
-        `<button class="agenda" data-drink="${v.type}" data-index="${v.i}" data-date="${date}">${icon('water', 17)}<span>${ml(v.ml)} · ${v.type === 'other' ? 'Other drink' : 'Water'}</span>${time(v.at)} ${icon('edit', 16)}</button>`,
+        `<button class="agenda" data-drink="${v.type}" data-index="${v.i}" data-date="${date}">${icon('water', 17)}<span>${ml(v.ml)} · ${v.type === 'other' ? 'Other drink' : 'Water'}</span>${when(v.at)} ${icon('edit', 16)}</button>`,
     )
     .join('');
 }
@@ -679,7 +698,7 @@ function editMeal(id) {
   const meal = water.mealRows.find((m) => m.id === id);
   modal(
     meal.name,
-    `<p class="caption">${saved ? 'Logged at' : 'Planned for'} ${time(meal.at)} · ~${ml(foodTotal([saved || meal]))} from food and milk</p>
+    `<p class="caption">${saved ? 'Logged at' : 'Planned for'} ${when(meal.at)} · ${meal.unknown && !meal.milk && !meal.solid ? 'Unknown moisture' : (meal.unknown ? '≥ ' : '~') + ml(foodTotal([saved || meal]))} from food and milk</p>
     <form id="meal-form" data-id="${id}"><label class="field">Actual time
       <input type="time" name="at" required max="${nowMin < 1440 ? isoTime(nowMin) : '23:59'}" value="${isoTime(saved?.at ?? nowMin)}"></label>
       <div class="fields">${volume('milk', 'Water from milk (ml)', meal.milk)}${volume('solid', 'Water from food (ml)', meal.solid)}</div>
@@ -723,19 +742,15 @@ function waterUI() {
   };
   $('h-plot').onclick=e=>{
     const line=e.target.closest('[data-water-line]')?.dataset.waterLine;
-    if(line){waterFocus=waterFocus===line?'':line;plotWater();$('h-plot').querySelector('[data-water-line="'+line+'"]').focus({preventScroll:true})}
+    if (line) {
+      waterFocus = waterFocus === line ? '' : line;
+      plotWater();
+      $('h-plot').querySelector('[data-water-line="' + line + '"]').focus({preventScroll:true});
+      refreshPlot($('h-plot'));
+    }
   };
-  let release;
-  const tip = document.createElement('div');
-  tip.className = 'floating-readout';
-  tip.hidden = true;
-  $('hydration').append(tip);
-  function drag(e) {
-    const svg = e.target.closest('.h-svg');
-    if (!svg) return;
-    if (e.type === 'pointerdown') svg.setPointerCapture(e.pointerId);
-    const bounds = svg.getBoundingClientRect(),
-      x = ((e.clientX - bounds.left) * svg.dataset.view) / bounds.width;
+  trackPlot($('hydration'), $('h-plot'), '.h-svg', (svg, clientX, bounds) => {
+    const x = ((clientX - bounds.left) * svg.dataset.view) / bounds.width;
     const frac = (x - svg.dataset.left) / (svg.dataset.right - svg.dataset.left);
     waterCursor = Math.round(water.wake + Math.max(0,Math.min(1,frac)) * (water.bedtime - water.wake));
     const nearest=waterEvents().sort((a,b)=>Math.abs(waterCursor-a)-Math.abs(waterCursor-b))[0];
@@ -746,19 +761,9 @@ function waterUI() {
     const projected=waterCursor>water.now;
     const incomplete=(projected?water.meals:Object.values(water.record.meals)).some(m=>m.at<=waterCursor&&m.unknown);
     const hasLog=water.record.water.some(x=>x.at<=waterCursor)||Object.values(water.record.meals).some(x=>x.at<=waterCursor);
-    tip.textContent=when(waterCursor)+' · '+(projected?'Projected':hasLog?'Logged':'No logs')+
+    return when(waterCursor)+' · '+(projected?'Projected':hasLog?'Logged':'No logs')+
       (projected||hasLog?' · '+ml(projected?v.planned:v.recorded)+' plain · '+(incomplete?'≥ ':'')+ml(projected?v.estimated:v.loggedCombined)+' with meals':'');
-    tip.hidden = false;
-    tip.style.left =
-      Math.max(10, Math.min(innerWidth - tip.offsetWidth - 10, e.clientX - tip.offsetWidth / 2)) + 'px';
-    tip.style.top = Math.max(12, bounds.top - tip.offsetHeight + 10) + 'px';
-    clearTimeout(release);
-    release = setTimeout(() => (tip.hidden = true), 2100);
-  }
-  $('h-plot').onpointerdown = drag;
-  $('h-plot').onpointermove = (e) => {
-    if (e.buttons === 1) drag(e);
-  };
+  });
   $('h-cursor').oninput = (e) => {
     waterCursor = +e.target.value;
     readWater();
@@ -845,12 +850,18 @@ function hydration() {
     <p class="caption">${readingHistory(state.hdays)}</p>`;
   plotWater();
 }
+// A wide trends table scrolls inside its own bounds. Keep it out of the
+// keyboard sequence when all four columns fit.
+const trendObserver = typeof ResizeObserver === 'function' && new ResizeObserver(entries => {
+  for (const {target} of entries) target.tabIndex = target.scrollWidth > target.clientWidth + 1 ? 0 : -1;
+});
 function historyView() {
+  if (trendObserver) trendObserver.disconnect();
   const end = shift(session.date, -weekOffset * 7);
   const week = Array.from({ length: 7 }, (_, i) => shift(end, i - 6));
   const trendsOpen=$('week-trends')?.open;
-  const yearBoundary=week[0].getFullYear()!==end.getFullYear();
-  const stamp=date=>yearBoundary?shortDate(date)+', '+date.getFullYear():shortDate(date);
+  const showYear=week[0].getFullYear()!==session.date.getFullYear();
+  const stamp=date=>showYear?shortDate(date)+', '+date.getFullYear():shortDate(date);
   const rows = week.map(date=>{
     const k=dayKey(date),d=state.days[k],r=state.hdays[k];
     const doses=d?taken(d):[],summary=d?stats(d):null;
@@ -875,23 +886,23 @@ function historyView() {
   const logs = records(k);
   const dayRows=rows.find(x=>x.k===k);
   const mealLogs=Object.values(r?.meals||{});
-  const prior=previous(state,selected);
-  const historical=prior.list.filter(x=>x.logged);
+  const {current, historical}=historyDoses(state,selected);
   const half=Number.isFinite(d?.half)&&d.half>=2&&d.half<=9?d.half:prefs.half;
-  const bedtimeAmount=d?loggedExposure([...historical,...taken(d)],'caffeine',d.bed??1290,half):null;
+  const bedtimeAmount=d?loggedExposure([...historical,...current],'caffeine',d.bed??1290,half):null;
   const emptyDay = !d && !logs && !Object.keys(r?.meals||{}).length && !r?.sleep && !r?.energy;
-  const showCaffeine = d && (historical.length || total(taken(d), 'caffeine') > 0);
+  const showCaffeine = d && (historical.length || total(current, 'caffeine') > 0);
   $('history').innerHTML =
-    `<div class="section-title">${btn('prev', 'Previous week', 'back')}<h3>${stamp(week[0])} – ${stamp(end)}</h3>${weekOffset ? btn('next', 'Next week', 'next') : '<span style="width:44px"></span>'}</div>
+    `<div class="section-title">${btn('prev', 'Previous week', 'back')}<h3><span>${stamp(week[0])}</span> – <span>${stamp(end)}</span></h3>${weekOffset ? btn('next', 'Next week', 'next') : '<span style="width:44px"></span>'}</div>
     <div class="week">${days.join('')}</div>
 
     <h3 class="week-title">Week totals</h3>
     <div class="weekly"><span>Doses<b>${count?done+' / '+count:'—'}</b></span><span>Plain water<b>${volume(sum('water'))}</b></span><span>Caffeine<b>${weekly.length?total(weekly,'caffeine')+' mg':'—'}</b></span></div>
     <p class="caption">Water logged on ${drinks.length}/7 days. Caffeine from supplements only.${sum('other')!=null?' Other drinks · '+ml(sum('other'))+'.':''}${sum('moisture')!=null?' Meal water · '+volume(sum('moisture'),rows.some(x=>x.partial))+'.':''}</p>
-    <div class="section-title daily-log"><h2>Daily log</h2><input aria-label="Choose record date" type="date" id="record-date" value="${cleanDate(selected)}" max="${cleanDate(now)}"></div>
+    <div class="section-title daily-log"><h2>Daily log</h2><input aria-label="Choose record date" type="date" id="record-date" value="${cleanDate(selected)}" max="${cleanDate(session.date)}"></div>
+    <div id="history-entries">
     ${
       d
-        ? `<h3 class="log-plan">${icon('pill',16)}${scenario(planId(d)).name} · ${stats(d).done} of ${stats(d).count} planned doses logged${dayRows?.extras?' · '+dayRows.extras+' additional':''}</h3><p class="caption" ${showCaffeine ? '' : 'hidden'}>Supplement caffeine · ${total(taken(d),'caffeine')} mg · ≈ ${bedtimeAmount>0&&bedtimeAmount<.1?'&lt;0.1':bedtimeAmount.toFixed(1)} mg at bedtime · ${half} h model · logs only${historical.length?' including yesterday':''}</p>
+        ? `<h3 class="log-plan">${icon('pill',16)}${scenario(planId(d)).name} · ${stats(d).done} of ${stats(d).count} planned doses logged${dayRows?.extras?' · '+dayRows.extras+' additional':''}</h3><p class="caption" ${showCaffeine ? '' : 'hidden'}>Supplement caffeine · ${total(current,'caffeine')} mg · ≈ ${bedtimeAmount>0&&bedtimeAmount<.1?'&lt;0.1':bedtimeAmount.toFixed(1)} mg at bedtime · ${half} h model · logs only${historical.length?' including yesterday':''}</p>
         ${units(d)
       .map((x) => doseRow(x, d, k))
       .join('')}${totals(d)}`
@@ -899,8 +910,10 @@ function historyView() {
     }
     <div class="section-title"><h3 class="log-drinks">${icon('water',16)}${r?.other?.length ? "Drinks" : "Water"}${logs ? " · "+ml(waterTotal(r?.water||[])+waterTotal(r?.other||[])) : emptyDay?"":" · No drinks logged"}</h3><button class="text" data-add-past="${k}">Add drink</button></div>${logs || ''}
     <p class="caption">${[Object.keys(r?.meals||{}).length?'Meal water · '+volume(foodTotal(mealLogs),mealLogs.some(m=>m.unknown))+(mealLogs.some(m=>m.unknown)?' · partial':''):'',r?.energy?'Energy '+r.energy+'/5':'',sleepLabels[r?.sleep]].filter(Boolean).join(' · ')}</p>
+    </div>
     <details id="week-trends" ${trendsOpen?'open':''}><summary>Daily trends</summary>
-    <table class="trend-grid"><thead><tr><th>Day</th><th>Water</th><th>Meal water</th><th>Caffeine</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${shortDate(x.date)}</td><td>${volume(x.water)}</td><td>${volume(x.moisture,x.partial)}</td><td>${x.doses.length?total(x.doses,'caffeine')+' mg':'—'}</td></tr>`).join('')}</tbody></table>
+    <div class="trend-scroll" role="region" aria-label="Weekly records" tabindex="0"><table class="trend-grid"><thead><tr><th>Day</th><th>Water</th><th>Meal water</th><th>Caffeine</th></tr></thead><tbody>${rows.map(x=>`<tr><td>${shortDate(x.date)}</td><td>${volume(x.water)}</td><td>${volume(x.moisture,x.partial)}</td><td>${x.doses.length?total(x.doses,'caffeine')+' mg':'—'}</td></tr>`).join('')}</tbody></table>
+    </div>
     <p class="caption">≥ Partial meal water · — No log. Dose progress counts scheduled doses. Additional doses appear in intake totals.</p>
     ${rows.map(x=>{
       const amounts=ids.filter(id=>total(x.doses,id)>0).map(id=>supplements[id].name+' '+quantity(total(x.doses,id),id));
@@ -910,6 +923,17 @@ function historyView() {
       return `<p class="caption"><b>${shortDate(x.date)}</b> · ${notes.join(' · ')}</p>`;
     }).join('')}
     <button class="text" id="week-export">Export week CSV</button></details>`;
+  const trends = $('week-trends').querySelector('.trend-scroll');
+  if (trendObserver) trendObserver.observe(trends);
+  // Touch WebKit does not always scroll a focusable overflow region on
+  // arrow keys. Move one column and keep the date pinned in view.
+  trends.onkeydown = event => {
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || event.defaultPrevented) return;
+    const delta = event.key === 'ArrowRight' ? 1 : event.key === 'ArrowLeft' ? -1 : 0;
+    if (!delta || trends.scrollWidth <= trends.clientWidth) return;
+    event.preventDefault();
+    trends.scrollLeft += delta * Math.round(trends.scrollWidth / 4);
+  };
   $('week-export').onclick=()=>csv('history-'+cleanDate(end),[
     ['Date','Routine','Scheduled doses','Scheduled logged','Additional logs','Plain water ml','Other beverages ml','Meal water ml','Partial meal','Energy /5','Sleep',...ids.map(id=>supplements[id].name+' ('+supplements[id].unit+')')],
     ...rows.map(x=>[cleanDate(x.date),x.plan?planId(x.plan):null,x.summary?.count,x.summary?.done,x.plan?x.extras:null,
@@ -950,7 +974,8 @@ function settingsUI() {
     <div id="review"></div><p class="caption">Included in backups. Check interactions with a pharmacist.</p></details>
     ${safety()}</div>
     <div class="section-title"><h2 class="pref-title">${icon("bookmark",19)}Your data</h2></div><div class="surface group"><p class="caption device-note">Logs are stored on this device.</p>
-    <button class="agenda" data-action="export"><span>Export local backup</span>${icon('next', 16)}</button>
+    ${hasOriginal ? '<button class="agenda" data-action="export-original"><span>Save unreadable original</span>'+icon('next', 16)+'</button>' : ''}
+    <button class="agenda" data-action="export"><span>${locked ? 'Save temporary copy' : 'Export local backup'}</span>${icon('next', 16)}</button>
     <button class="agenda" data-action="import"><span>Restore backup</span>${icon('next', 16)}</button><input hidden type="file" accept=".json,application/json" id="restore">
     <p id="offline" class="caption"></p><p class="caption">Build ${escape(new URL(import.meta.url).searchParams.get("v")||"local")}</p></div>`;
 }
@@ -995,9 +1020,35 @@ function controls() {
 const nutrition = nutritionView($('nutrition'), {
   context: () => ({state,day,record,water,now:nowMin,date:session.date,key}),
   commit() { persist(); draw(); },
-  modal, toast, go, refreshClock, confirmLog, reveal,
+  modal, toast, go, refreshClock, confirmLog, reveal, selectTab, restoreFocus, focusInView,
 });
+function restoreControl(root, data) {
+  const fields = Object.keys(data);
+  const match = fields.length && Array.from(root.querySelectorAll('button')).find(button =>
+    fields.every(field => button.dataset[field] === data[field]));
+  const fallback = root.querySelector('[data-show][aria-pressed=true], .progress [data-filter=pill], [data-action=now]');
+  restoreFocus(root, match, fallback);
+}
+// Background updates must not send a keyboard user back to the first tab
+// stop. Restore after any scroll anchoring, and only if focus actually fell out.
+function rememberControl(panel) {
+  const focus = document.activeElement;
+  if (!focus.matches('button:focus-visible,summary:focus-visible')) return;
+  const root = $('mast').contains(focus) ? $('mast') : panel;
+  if (!root.contains(focus)) return;
+  const summary = focus.tagName === 'SUMMARY' ? all('summary', root).indexOf(focus) : -1;
+  // WebKit may scroll to the start when the focused node is detached.
+  const scroller = focus.closest('.expanded') || $('viewport');
+  const scroll = scroller.scrollTop;
+  return () => {
+    if (focus.isConnected || document.activeElement !== document.body) return;
+    if (scroller.scrollTop !== scroll) scroller.scrollTop = scroll;
+    if (summary >= 0) restoreFocus(root, all('summary', root)[summary]);
+    else restoreControl(root, focus.dataset);
+  };
+}
 function draw() {
+  const restore = rememberControl($(active));
   header();
   controls();
   appearance();
@@ -1013,9 +1064,9 @@ function draw() {
       const groups=schedule(day).map(g=>({...g,doses:g.doses.filter(x=>x.id!=='k2'&&!day.skip[x.id])}));
       const upcoming=entries(groups).filter(x=>!day.checks[x.id]);
       const packed=upcoming.filter(x=>day.packed['trip-'+x.id]).length;
-      const percent=upcoming.length?100*packed/upcoming.length:0;
-      $('trip-kit').innerHTML = `<div class="trip-progress"><div>${icon('bag',20)}Today’s kit</div><b>${upcoming.length?packed+' of '+upcoming.length+' packed':'Nothing to pack'}</b>
-        ${upcoming.length?'<span><i style="width:'+percent+'%"></i></span>':''}</div>
+      const ratio=upcoming.length?packed/upcoming.length:0;
+      $('trip-kit').innerHTML = `<div class="trip-progress"><div>${icon('bag',20)}Today’s kit</div><b aria-live="polite" aria-atomic="true">${upcoming.length?packed+' of '+upcoming.length+' packed':'Nothing to pack'}</b>
+        ${upcoming.length?'<span aria-hidden="true"><i style="transform:scaleX('+ratio+')"></i></span>':''}</div>
         <p class="caption">Vacation stays on until you switch it off. Your regular plan resumes that day.</p>`+
         groups.filter(g=>g.doses.length).map(group=>{
           const rows=group.doses.map(item=>day.checks[item.id]?doseRow(item):
@@ -1045,9 +1096,12 @@ function draw() {
   for (const b of all('[data-expand]')) {
     b.innerHTML = icon(b.closest('.expanded') ? 'close' : 'expand');
     b.setAttribute('aria-label', b.closest('.expanded') ? 'Close chart' : 'Expand chart');
+    b.setAttribute('aria-expanded', !!b.closest('.expanded'));
   }
+  restore?.();
 }
 function go(route, at, filter) {
+  const previous = active;
   const oldPanel=panel;
   const full = document.querySelector('.expanded');
   if (full) expand(full.id);
@@ -1070,7 +1124,7 @@ function go(route, at, filter) {
   }
   if (route === 'timeline' && !resume) focusDay(filter ?? (at === undefined ? timelineFilter : 'all'));
   const changedPage = active !== route;
-  if(changedPage)lastDoseTap=undefined;
+  if (changedPage) lastDoseTap = lastMealTap = undefined;
   active = route;
   document.body.dataset.page = active;
   for (const page of pages) $(page).hidden = active !== page;
@@ -1087,20 +1141,20 @@ function go(route, at, filter) {
     const heading=(active==='nutrition'?$('nutrition'):$('mast')).querySelector('h1');
     if(heading) {
       heading.tabIndex=-1;
-      if(active==='analytics') heading.setAttribute('aria-label','Analytics, '+panels[panel]);
-      heading.focus({preventScroll:true});
+
+      if (active === 'timeline' && $('viewport').scrollTop > 0) {
+        restoreFocus($('timeline'), $('timeline').querySelector('[data-show][aria-pressed=true]'), heading);
+      } else heading.focus({preventScroll:true});
     }
   }
-  if (changedPage) reveal($(active));
-  else if(active==='analytics' && oldPanel!==panel)reveal($(panel));
-}
-const reduceMotion=matchMedia('(prefers-reduced-motion: reduce)');
-function reveal(node, offset=0) {
-  if (!node?.animate || reduceMotion.matches) return;
-  // Animate only user-triggered changes. Live updates must leave plots still.
-  for(const a of node.getAnimations())if(a.id==='navigation')a.cancel();
-  const from=offset ? {opacity:.82,transform:'translateY('+offset+'px)'} : {opacity:.8};
-  node.animate([from,{opacity:1,transform:'none'}],{id:'navigation',duration:165,easing:'cubic-bezier(.2,.65,.3,1)'});
+  if (changedPage) {
+    const nested = id => id === 'carry' || id === 'settings';
+    reveal($(active), nested(active) ? 1 : nested(previous) && active === 'home' ? -1 : 0);
+  } else if (active === 'analytics' && oldPanel !== panel) {
+    const tab = id => $('analysis-tabs').querySelector('[data-go="' + id + '"]');
+    selectTab(tab(oldPanel), tab(panel));
+    reveal($(panel));
+  }
 }
 // Offer missing identifiers for records only, never append them to recommendations.
 function otherDoses(d) {
@@ -1112,7 +1166,7 @@ function otherDoses(d) {
 const doseFields = ['checks','actual','amounts','assumed','offsets','zones','skip'];
 function captureDoses(d, ids) {
   const snapshot = doseFields.map(field => [field, { ...d[field] }]);
-  return () => {
+  return (keyboard) => {
     for (const [field, values] of snapshot) {
       if (!ids) d[field] = values;
       else for (const id of ids) {
@@ -1121,7 +1175,8 @@ function captureDoses(d, ids) {
       }
     }
     persist();
-    draw();
+    intakeChange($('home'), 'pill', draw);
+    if (keyboard) restoreControl($(active), ids?.length ? {check:ids[0]} : {});
   };
 }
 function mark(date, id, value, skip = false, amount, k2) {
@@ -1155,7 +1210,7 @@ function mark(date, id, value, skip = false, amount, k2) {
     d.skip[doseId] = skip;
   }
   persist();
-  draw();
+  intakeChange($('home'), 'pill', draw);
   if (adding) confirmLog();
 }
 function doseSheet(date, id) {
@@ -1199,64 +1254,89 @@ function doseSheet(date, id) {
 function activitySheet() {
   routineEditor(modal, state, day, water, record, nowMin, undoPlan);
 }
-function addDrink(date, type, ml, at, slot) {
+function addDrink(date, type, ml, at, slot, old, from) {
   const r = (state.hdays[date] ??= { water: [], meals: {} });
   const drink = {
-    ml,
-    at,
-    id: crypto.randomUUID(),
-    offset: new Date().getTimezoneOffset(),
-    source: slot ? 'schedule' : 'manual',
-    zone: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    ...old, ml, at, id: old?.id ?? crypto.randomUUID(),
+    source: old?.source ?? (slot ? 'schedule' : 'manual'),
   };
+  if (old?.at !== at) {
+    const instant = parseDate(date);
+    instant.setHours(0, at, 0, 0);
+    drink.offset = instant.getTimezoneOffset();
+    drink.zone = Intl.DateTimeFormat().resolvedOptions().timeZone;
+  }
   if (type === 'water' && slot) drink.slot = slot;
+  else delete drink.slot;
+  if (old) r[from].splice(r[from].indexOf(old), 1);
   (r[type] ??= []).push(drink);
   r[type].sort((a, b) => a.at - b.at);
   return drink;
 }
-let pending,restoreSnapshot;
-function download() {
+let pending, restoreSnapshot;
+let restoreRequest = 0;
+function download(original = false) {
   const a = document.createElement('a');
-  a.href = URL.createObjectURL(new Blob([JSON.stringify(state)], { type: 'application/json' }));
-  a.download = `Lorenzo-${cleanDate(now)}.json`;
+  a.href = URL.createObjectURL(new Blob([original ? savedCopy : JSON.stringify(state)], { type: 'application/json' }));
+  a.download = `Lorenzo-${original ? 'unreadable-original-' : ''}${cleanDate(now)}.json`;
   a.click();
   setTimeout(() => URL.revokeObjectURL(a.href), 30000);
 }
 $('restore').onchange = async (e) => {
   const file = e.target.files[0];
   if (!file) return;
+  const request = ++restoreRequest;
   e.target.value = '';
   try {
     if (file.size > 6000000) throw Error();
     pending=null;
-    restoreSnapshot=storage.getItem(KEY);
-    const candidate=decode(await file.text());
+    const snapshot = storage.getItem(KEY);
+    const raw = await file.text();
+    if (request !== restoreRequest) return;
+    if (conflict || savedCopy !== snapshot || storage.getItem(KEY) !== snapshot) {
+      conflict = true;
+      return storageWarning();
+    }
+    restoreSnapshot = snapshot;
+    const candidate=decode(raw);
     const span=inspectBackup(candidate);
     pending=candidate;
     modal(
       'Restore local data?',
-      `<p>This replaces this device’s routine and logs with ${span}.</p><button class="text" data-action="export">Save current backup first</button><button class="primary" data-action="restore">Restore these records</button>`,
+      `<p>This replaces this device’s routine and logs with ${span}.</p>
+       ${hasOriginal ? '<p>The stored records could not be read. Save the original file before replacing them.</p><button class="text" data-action="export-original">Save unreadable original</button>' : ''}
+       <button class="text" data-action="export">${locked ? 'Save temporary copy' : 'Save current backup first'}</button>
+       <button class="primary" data-action="restore">Restore these records</button>`,
     );
   } catch(error) {
+    if (request !== restoreRequest) return;
     pending=null;
     toast(error.area?error.message:'Choose a valid Lorenzo Stack JSON backup.');
   }
 };
+$('sheet').addEventListener('cancel', e => {
+  if (!e.cancelable) return;
+  e.preventDefault();
+  dismiss(e.currentTarget);
+});
 $('sheet').onsubmit = (e) => {
   e.preventDefault();
+  if (e.currentTarget.hasAttribute('data-closing')) return;
   const form = e.target,
     f = form.elements,
     ds = form.dataset,
     action = e.submitter?.name;
   const rawTime = f.at ? parseTime(f.at.value) : 0;
   const editingDay = state.days[ds.date ?? key];
-  const nextDate = editingDay?.endOfDay >= 1440 && rawTime <= editingDay.endOfDay - 1440;
-  const actualAt =
-    nextDate && (nowMin >= 1440 || (ds.date && ds.date !== key)) ? rawTime + 1440 : rawTime;
+  const oldDrink = form.id === 'drink-form' && +ds.index >= 0
+    ? state.hdays[ds.date][ds.type][+ds.index] : null;
+  const priorAt = form.id === 'dose-form' ? editingDay?.actual?.[ds.id]
+    : form.id === 'meal-form' ? record.meals[ds.id]?.at : oldDrink?.at;
+  const actualAt = entryMinute(rawTime, editingDay?.endOfDay, nowMin >= 1440 || (ds.date && ds.date !== key), priorAt);
   if (
     f.at &&
     (ds.date ?? key) === key &&
-    actualAt > nowMin &&
+    actualAt !== priorAt && actualAt > nowMin &&
     action !== 'skip' &&
     action !== 'remove'
   ) {
@@ -1265,21 +1345,25 @@ $('sheet').onsubmit = (e) => {
     f.at.oninput = () => f.at.setCustomValidity('');
     return;
   }
-  let added = false;
+  let added = false, undoRemoval;
   if (form.id === 'drink-form') {
-    const old = +ds.index >= 0 ? state.hdays[ds.date][ds.type].splice(+ds.index, 1)[0] : null;
-
-    if (action !== 'remove') {
-      added = !old;
-      const drink = addDrink(ds.date, f.kind.value, +f.ml.value, actualAt, ds.period || old?.slot);
-      if (old?.at === actualAt) drink.offset = old.offset;
-      if (old?.id) drink.id = old.id;
-      if (old?.source) drink.source = old.source;
+    if (action === 'remove' && oldDrink) {
+      const drinks = state.hdays[ds.date][ds.type];
+      drinks.splice(+ds.index, 1);
+      undoRemoval = () => {
+        if (drinks.includes(oldDrink) || (oldDrink.id && drinks.some(d => d.id === oldDrink.id))) return;
+        drinks.splice(+ds.index, 0, oldDrink);
+        persist();
+        intakeChange($('home'), 'water', draw);
+      };
+    } else if (action !== 'remove') {
+      added = !oldDrink;
+      addDrink(ds.date, f.kind.value, +f.ml.value, actualAt, ds.period || oldDrink?.slot, oldDrink, ds.type);
     }
   }
   if (form.id === 'meal-form') {
     day.mealSkip ??= {};
-    if (action === 'remove') delete record.meals[ds.id];
+    if (action === 'remove') undoRemoval = removeMeal(ds.id);
     else if (action === 'skip') day.mealSkip[ds.id] = !day.mealSkip[ds.id];
     else {
       added = !record.meals[ds.id];
@@ -1293,8 +1377,7 @@ $('sheet').onsubmit = (e) => {
           record.meals[ds.id]?.at === actualAt
             ? record.meals[ds.id].offset
             : new Date().getTimezoneOffset(),
-        milk: +f.milk.value,
-        solid: +f.solid.value,
+        ...mealMoisture(ds.id, +f.milk.value, +f.solid.value),
       };
     }
   }
@@ -1339,53 +1422,115 @@ $('sheet').onsubmit = (e) => {
   }
   $('sheet').close();
   persist();
-  draw();
+  if (form.id === 'drink-form') intakeChange($('home'), 'water', draw);
+  else draw();
   if (added) confirmLog();
+  if (undoRemoval) toast(form.id === 'drink-form' ? 'Drink removed' : 'Meal removed', undoRemoval);
   restoring = false;
 };
 function selectDate(date) {
-  if (isNaN(date) || (dayKey(date) !== key && date > now)) return;
+  if (isNaN(date)) return;
+  const oldDay = dayKey(selected), oldWeek = weekOffset;
+  const trigger = document.activeElement;
   const stamp = (d) => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate());
-  weekOffset = Math.floor((stamp(now) - stamp(date)) / 604800000);
+  // A session that runs past midnight still ends its strip on the active day.
+  const elapsed = stamp(session.date) - stamp(date);
+  if (elapsed < 0) {
+    $('record-date').value = cleanDate(selected);
+    return;
+  }
+  weekOffset = Math.floor(elapsed / 604800000);
   selected = date;
   header();
   historyView();
+  const current = $('history').querySelector('[data-day][aria-pressed=true]');
+  if (oldDay !== dayKey(date)) {
+    if (oldWeek !== weekOffset) reveal($('history').querySelector('.week'), oldWeek - weekOffset);
+    else reveal($('history-entries'));
+  }
+  if (trigger?.dataset.day) focusInView(current);
+  else if (trigger?.id === 'record-date') focusInView($('record-date'));
+  else if (['prev', 'next', 'today'].includes(trigger?.dataset.action)) {
+    const button = $('history').querySelector('[data-action="' + trigger.dataset.action + '"]');
+    focusInView(button || current);
+  }
 }
 function expand(id) {
   const el = $(id),
     full = el.classList.toggle('expanded');
+  const keyboard = document.activeElement.matches(':focus-visible');
   document.body.classList.toggle('full', full);
-  if (full) {el.scrollTop = 0;reveal(el);}
+  for (const covered of [$('mast'), $('analysis-tabs'), $('toast')]) covered.inert = full;
+  if (full) el.scrollTop = 0;
   const b = el.querySelector('[data-expand]');
   b.innerHTML = icon(full ? 'close' : 'expand');
   b.setAttribute('aria-label', full ? 'Close chart' : 'Expand chart');
+  b.setAttribute('aria-expanded', full);
   if (id === 'kinetics') renderGraphs();
   else plotWater();
+  if (keyboard || !full) focusInView(b.hidden && id === 'kinetics' ? $('basis') : b);
+  refreshPlot(el);
 }
-function meal(id) {
-  const previous = record.meals[id];
-  if (record.meals[id]) delete record.meals[id];
-  else {
-    const m = water.mealRows.find((x) => x.id === id);
-    if (!m) return;
-    record.meals[id] = {
-      ...logRecipe(state,day,id),
-      id,
-      at: nowMin,
-      offset: new Date().getTimezoneOffset(),
-      milk: m.milk,
-      solid: m.solid,
-    };
-    if (day.mealSkip) delete day.mealSkip[id];
-  }
-  persist();
-  draw();
-  if (!previous) confirmLog();
-  toast(previous ? 'Meal removed' : 'Meal logged', () => {
-    if (previous) record.meals[id] = previous;
-    else delete record.meals[id];
+// Preserve a removed custom recipe through the same short window as Undo.
+// A delayed toast must never mutate a different day or replace a later edit.
+let removedMeal, lastMealTap;
+function removeMeal(id) {
+  const meals = record.meals;
+  const previous = meals[id];
+  if (!previous) return;
+  delete meals[id];
+  const restore = keyboard => {
+    if (meals !== record.meals || meals[id]) return;
+    removedMeal = null;
+    meals[id] = previous;
     persist();
     draw();
+    if (keyboard) restoreControl($(active), {meal:id});
+  };
+  removedMeal = {meals, id, restore, until: performance.now() + 4700};
+  return restore;
+}
+function mealMoisture(id, milk, solid) {
+  const row = water.mealRows.find(m => m.id === id);
+  // Keeping the suggested partial amount is not a new measurement.
+  return {milk, solid, unknown: !!row?.unknown && row.milk === milk && row.solid === solid};
+}
+function meal(id, input) {
+  const meals = record.meals;
+  const tap = performance.now();
+  if (meals[id]) {
+    if (lastMealTap?.entry === meals[id] && tap - lastMealTap.at < 410) {
+      if (input?.type === 'checkbox') input.checked = true;
+      return;
+    }
+    const restore = removeMeal(id);
+    persist();
+    draw();
+    toast('Meal removed', restore);
+    return;
+  }
+  if (removedMeal?.meals === meals && removedMeal.id === id && tap < removedMeal.until) {
+    removedMeal.restore();
+    toast('Meal restored');
+    return;
+  }
+  const m = water.mealRows.find(x => x.id === id);
+  if (!m || m.skipped) return;
+  const entry = meals[id] = {
+    ...logRecipe(state, day, id), id, at: nowMin,
+    offset: new Date().getTimezoneOffset(),
+    milk: m.milk, solid: m.solid, unknown: !!m.unknown,
+  };
+  lastMealTap = {entry, at:tap};
+  persist();
+  draw();
+  confirmLog();
+  toast('Meal logged', keyboard => {
+    if (meals[id] !== entry || meals !== record.meals) return;
+    delete meals[id];
+    persist();
+    draw();
+    if (keyboard) restoreControl($(active), {meal:id});
   });
 }
 // Clicking Log rerenders the same location as Undo. Ignore an accidental
@@ -1406,6 +1551,7 @@ document.addEventListener('click', (event) => {
   }
   const button = event.target.closest('button');
   if (!button || (button.form && button.type === 'submit')) return;
+  if (button.closest('#sheet[data-closing]')) return;
   const a = button.dataset;
   if (a.go) {
     if (a.go === 'timeline' && active === 'timeline' && button.closest('#nav')) {
@@ -1428,11 +1574,16 @@ document.addEventListener('click', (event) => {
     return;
   }
   if (a.show) {
+    const previous = timelineFilter;
     const changed=timelineFilter!==a.show;
     focusDay(a.show);
     timeline();
     $('viewport').scrollTop = 0;
-    if(changed)reveal($('upcoming'));
+    if (changed) {
+      const tab = id => $('timeline').querySelector('[data-show="' + id + '"]');
+      selectTab(tab(previous), tab(a.show));
+      reveal($('timeline-events'));
+    }
     document.querySelector(`[data-show="${a.show}"]`).focus({ preventScroll: true });
     return;
   }
@@ -1489,16 +1640,18 @@ document.addEventListener('click', (event) => {
   }
   if (a.ml) {
     if (a.period && !water.periods.some((w) => w.slot === a.period && !w.skipped)) return;
+    const page = active;
     const drink = addDrink(key, 'water', +a.ml, nowMin, a.period);
     persist();
-    draw();
+    intakeChange($('home'), 'water', draw);
     confirmLog();
-    toast(`${ml(+a.ml)} logged at ${time(nowMin)}`, () => {
+    toast(`${ml(+a.ml)} logged at ${time(nowMin)}`, (undoByKeyboard) => {
       const index = record.water.indexOf(drink);
       if (index < 0) return;
       record.water.splice(index, 1);
       persist();
-      draw();
+      intakeChange($('home'), 'water', draw);
+      if (undoByKeyboard) restoreControl($(active), page === active ? a : {});
     });
     return;
   }
@@ -1524,9 +1677,11 @@ document.addEventListener('click', (event) => {
   if (a.day) return selectDate(parseDate(a.day));
   if (a.expand) return expand(a.expand);
   if (a.themeChoice) {
+    const prior = document.querySelector('[data-theme-choice][aria-pressed=true]');
     options.theme = a.themeChoice;
     persist();
     draw();
+    selectTab(prior, button);
     return;
   }
   switch (a.action) {
@@ -1553,11 +1708,12 @@ document.addEventListener('click', (event) => {
       editDrink();
       break;
     case 'close':
-      $('sheet').close();
+      dismiss($('sheet'));
       break;
     case 'earlier':
       showEarlier = !showEarlier;
       timeline();
+      if (showEarlier) reveal($('earlier-list'));
       document.querySelector('.earlier')?.focus({ preventScroll: true });
       break;
     case 'undo-plan':
@@ -1599,6 +1755,9 @@ document.addEventListener('click', (event) => {
     case 'confirm-reload':
       location.reload();
       break;
+    case 'export-original':
+      if (hasOriginal) download(true);
+      break;
     case 'export':
       download();
       break;
@@ -1637,29 +1796,49 @@ document.addEventListener('change', (event) => {
   const el = event.target,
     a = el.dataset;
   if (a.stock) {
-    state.stock ||= {};
-    if (!el.value) delete state.stock[a.stock];
-    else if (el.validity.valid)
-      state.stock[a.stock] = { from: key, amount: +el.value + stockUse(taken(day), a.stock) };
-    else {
-      toast('Check remaining quantity');
+    const note = $('balance-' + a.stock);
+    const valid = el.validity;
+    // In a number input an unfinished exponent can read as the empty
+    // string. Only a valid, deliberate clear should remove the balance.
+    if (!valid.valid) {
+      el.setAttribute('aria-invalid', 'true');
+      note.textContent = valid.rangeUnderflow ? 'Minimum 0'
+        : valid.rangeOverflow ? 'Maximum 99,999'
+        : valid.stepMismatch ? (a.stock === 'creatine' ? 'Use 0.1 g steps' : 'Use whole units')
+        : 'Enter a number';
       return;
     }
+    el.removeAttribute('aria-invalid');
+    state.stock ||= {};
+    if (!el.value) delete state.stock[a.stock];
+    else state.stock[a.stock] = { from: key, amount: +el.value + stockUse(taken(day), a.stock) };
     save();
-    stockSummary();
+    // Rebuilding every input on blur interrupts the next tap or Tab.
+    const { estimate, unit } = stockBalance(a.stock);
+    note.textContent = estimate || unit;
     return;
   }
   if (a.pack) {
     day.packed[a.pack] = el.checked;
     save();
-    if(day.vacation){
-      draw();
-      $('trip-kit').querySelector('[data-pack="'+a.pack+'"]')?.focus({preventScroll:true});
-    }else renderPack();
+    // Keep the checkbox mounted so focus and sequential entry survive a tap.
+    const kit = day.vacation ? $('trip-kit') : $('packing');
+    const boxes = Array.from(kit.querySelectorAll('input[data-pack]'));
+    const count = boxes.filter(input => input.checked).length;
+    if (day.vacation) {
+      kit.querySelector('.trip-progress b').textContent = count + ' of ' + boxes.length + ' packed';
+      kit.querySelector('.trip-progress i').style.transform = 'scaleX(' + count / boxes.length + ')';
+    } else {
+      kit.querySelector('summary span').textContent = count + ' of ' + boxes.length;
+    }
     return;
   }
-  if (a.meal) return meal(a.meal);
-  if (el.id === 'record-date' && el.value) return selectDate(parseDate(el.value));
+  if (a.meal) return meal(a.meal, el);
+  if (el.id === 'record-date') {
+    if (el.value) return selectDate(parseDate(el.value));
+    el.value = cleanDate(selected);
+    return;
+  }
   if (el.id === 'comparison') return;
   if (a.pref) {
     if (el.type === 'checkbox') prefs[a.pref] = el.checked;
@@ -1779,8 +1958,7 @@ function tick() {
   )
     toast('Scheduled supplements · Check your timeline');
   if ($('sheet').open || document.activeElement.matches('input, select')) {
-    const clockLabel = active === 'timeline' && $('timeline-clock');
-    if (clockLabel) clockLabel.textContent = time(nowMin);
+    if (active === 'timeline') updateTimelineClock();
     return;
   }
   if (active === 'home') {
@@ -1788,6 +1966,8 @@ function tick() {
     draw();
     $('viewport').scrollTop = oldTop;
   }
+  const restore = active === 'timeline' || active === 'analytics'
+    ? rememberControl($(active === 'analytics' ? panel : active)) : null;
   if (active === 'analytics' && panel === 'kinetics') renderGraphs();
   if (active === 'analytics' && panel === 'hydration') hydration();
   if (active === 'timeline') {
@@ -1799,6 +1979,7 @@ function tick() {
       if (updated?.offsetHeight) $('viewport').scrollTop += updated.getBoundingClientRect().top - top;
     }
   }
+  restore?.();
 }
 setInterval(tick, 10000);
 document.addEventListener('visibilitychange', () => {
@@ -1818,7 +1999,10 @@ dark.addEventListener('change', () => {
 });
 document.addEventListener('keydown', (e) => {
   const full = document.querySelector('.expanded');
-  if (e.key === 'Escape' && full) expand(full.id);
+  if (e.key === 'Escape' && full && !$('sheet').open && !e.defaultPrevented) {
+    e.preventDefault();
+    expand(full.id);
+  }
 });
 let start;
 $('analysis-tabs').addEventListener('touchstart', (e) => (start = e.touches.length===1?e.touches[0]:null), {
@@ -1868,7 +2052,7 @@ if ('serviceWorker' in navigator) {
     history.replaceState(null, '', '/');
   }
   navigator.serviceWorker
-    .register('./sw.js?v=18', { updateViaCache: 'none' })
+    .register('./sw.js?v=21u', { updateViaCache: 'none' })
     .then(() => {
       navigator.serviceWorker.ready.then(() => ($('offline').textContent = 'Offline access ready'));
     })
@@ -1887,42 +2071,45 @@ function stockUse(list, id) {
   };
   return total(list, id) / size[id];
 }
-function stockSummary() {
-  const items = ids.filter((id) => id !== 'k2');
-  const rows = items.map((id) => {
-    const unit =
-      id === 'creatine' ? 'g' : id === 'magnesium' ? 'tablets' : id === 'd3' ? 'softgels' : 'capsules';
-    const label = id === 'd3' ? 'D3 + K2' : supplements[id].name;
-    const saved = state.stock?.[id];
-    let value = '',
-      estimate = '';
-    if (saved) {
-      const used = Object.entries(state.days).reduce(
-        (sum, [date, d]) =>
-          sum + (parseDate(date) >= parseDate(saved.from) ? stockUse(taken(d), id) : 0),
-        0,
-      );
-      value = Math.max(0, +((saved.amount - used).toFixed(6)));
-      let balance = value;
-      for (let i = 0; i < 120; i++) {
-        const date = shift(session.date, i);
-        const expected =
-          i === 0
-            ? forecast(day, nowMin).filter((x) => !day.checks[x.id])
-            : entries(plan(day.vacation ? vacation.id : recommended(date), prefs));
-        balance -= stockUse(expected, id);
-        if (balance < 0) {
-          estimate = 'Refill by ' + shortDate(date);
-          break;
-        }
+function stockBalance(id) {
+  const unit =
+    id === 'creatine' ? 'g' : id === 'magnesium' ? 'tablets' : id === 'd3' ? 'softgels' : 'capsules';
+  const label = id === 'd3' ? 'D3 + K2' : supplements[id].name;
+  const saved = state.stock?.[id];
+  let value = '',
+    estimate = '';
+  if (saved) {
+    const used = Object.entries(state.days).reduce(
+      (sum, [date, d]) =>
+        sum + (parseDate(date) >= parseDate(saved.from) ? stockUse(taken(d), id) : 0),
+      0,
+    );
+    value = Math.max(0, +((saved.amount - used).toFixed(6)));
+    let balance = value;
+    for (let i = 0; i < 120; i++) {
+      const date = shift(session.date, i);
+      const expected =
+        i === 0
+          ? forecast(day, nowMin).filter((x) => !day.checks[x.id])
+          : entries(plan(day.vacation ? vacation.id : recommended(date), prefs));
+      balance -= stockUse(expected, id);
+      if (balance < 0) {
+        estimate = 'Refill by ' + shortDate(date);
+        break;
       }
-      if (value===0) estimate='Out of stock';
-      else if (day.vacation && !entries(schedule(day)).some((item) => item.supplement === id))
-        estimate = 'Paused on vacation';
-      else if (!estimate) estimate = id === 'tyrosine' ? 'As scheduled manually' : 'Covers 120 days';
     }
-    return `<label class="stock-row"><span>${label}<small>${estimate || unit}</small></span>
-      <input aria-label="${label} remaining in ${unit}" data-stock="${id}" type="number" inputmode="${id==='creatine'?'decimal':'numeric'}" min="0" step="${id === 'creatine' ? 0.1 : 1}" max="99999" value="${value}" placeholder="–"></label>`;
+    if (value === 0) estimate = 'Out of stock';
+    else if (day.vacation && !entries(schedule(day)).some((item) => item.supplement === id))
+      estimate = 'Paused on vacation';
+    else if (!estimate) estimate = id === 'tyrosine' ? 'As scheduled manually' : 'Covers 120 days';
+  }
+  return { label, value, estimate, unit };
+}
+function stockSummary() {
+  const rows = ids.filter(id => id !== 'k2').map(id => {
+    const {label, value, estimate, unit} = stockBalance(id);
+    return `<label class="stock-row"><span>${label}<small id="balance-${id}" aria-live="polite">${estimate || unit}</small></span>
+      <input aria-label="${label} remaining in ${unit}" aria-describedby="balance-${id}" data-stock="${id}" type="number" inputmode="${id==='creatine'?'decimal':'numeric'}" min="0" step="${id === 'creatine' ? 0.1 : 1}" max="99999" value="${value}" placeholder="–"></label>`;
   });
   $('stock').innerHTML = rows.join('');
 }

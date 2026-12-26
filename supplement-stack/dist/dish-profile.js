@@ -1,10 +1,10 @@
 // Per-100 g estimates for named cooked components. Printed or manually
 // supplied numbers are never corrected by this module. For mixed dishes,
 // ingredient weights are tentative ratios, not a claim about the kitchen.
-import {exactFood,fill,countMicro} from './composition.js?v=18';
-import {niacinFor} from './meals.js?v=18';
-import {badPanel} from './label.js?v=18';
-import {vitamins,minerals} from './references.js?v=18';
+import {exactFood,fill,countMicro} from './composition.js?v=21u';
+import {niacinFor} from './meals.js?v=21n';
+import {badPanel} from './label.js?v=21u';
+import {vitamins,minerals} from './references.js?v=21n';
 const macros=['kcal','protein','carbs','fat'];
 const micro=[...vitamins,...minerals];
 const publicFields=new Set([...micro,'fiber','sat','mono','poly','ala','la','dha','epa','choline','trp','his','ile','leu','lys','met','phe','thr','val']);
@@ -19,7 +19,7 @@ const measured=it=>protectedKeys.some(k=>it[k]===true||it[k]?.length)||it.servin
 const references=new Map();
 async function record(code){
  const id=String(code);
- if(!references.has(id))references.set(id,/^(uk|ch|jp)/.test(id)?import('./world.js?v=18').then(m=>m.worldFood(id)):exactFood(id,true));
+ if(!references.has(id))references.set(id,/^(uk|ch|jp)/.test(id)?import('./world.js?v=21n').then(m=>m.worldFood(id)):exactFood(id,true));
  return references.get(id);
 }
 const recipe=(name,parts,flags={})=>({name,parts,recipe:parts.length>1,...flags});
@@ -483,11 +483,62 @@ async function componentMicros(item,context){
  out.estimated=[...new Set([...(Array.isArray(item.estimated)?item.estimated:[]),...out.match.keys])];
  return out;
 }
+// For unresolved plain roasts only. Unknown skin consumption is not an
+// invitation to assign the skin-on profile or alter a portion or macro.
+// Keep only nutrients that agree across both USDA SR preparations.
+async function roastMicros(item,context,assumption){
+ const name=clean(item.name);
+ const bird=name.match(/^(?:plain |homemade )?(?:skinless )?(?:oven )?(?:roast|roasted|baked) (?:skinless )?(chicken|turkey)(?: meat only| with skin| skin on| skinless)?$/);
+ if(!bird||item.providerEstimate!==true||!Number.isFinite(item.grams)||item.grams>20000||
+    item.modified||item.portionConflict||item.productCheck||item.noEstimate||item.basisReviewed||
+    item.estimated!=null&&!Array.isArray(item.estimated)||item.label||item.ml!=null||item.servings!=null||
+    item.low!=null&&(!Number.isFinite(item.low)||item.low<=0||item.low>item.grams)||
+    item.high!=null&&(!Number.isFinite(item.high)||item.high<item.grams||item.high>20000)||
+    item.confirmed||item.unconfirmed||item.brand||item.url||item.product||item.ingredients||
+    item.verifiedColumn||item.reference&&item.reference!=='estimate'||item.source&&!/^AI estimate(?: · recipe and portion)?$/i.test(item.source)||
+    protectedKeys.some(k=>item[k]&&Object.keys(item[k]).length))return item;
+ // Unknown words may be brands, sauces, substitutes or another preparation.
+ const text=[context,assumption,item.note,item.portion].filter(Boolean).join(' ').normalize('NFKC');
+ if(text.length>2000||/[?+%×⁄/®™]/u.test(text+' '+item.name))return item;
+ const grams=/(\d+(?:[.,]\d+)?)\s*g(?:rams?)?\b/gi;
+ for(const [,g] of text.matchAll(grams))if(Math.abs(Number(g.replace(',','.'))-item.grams)>.5)return item;
+ const details=clean(text.replace(grams,' '));
+ if(details.includes(bird[1]==='chicken'?'turkey':'chicken'))return item;
+ if(details&&!details.split(' ').every(w=>/^(?:i|had|ate|a|the|of|and|with|for|lunch|dinner|meal|plate|photo|plain|homemade|oven|roast|roasted|baked|chicken|turkey|meat|edible|cooked|weight|estimated|approx|about|portion|serving|pieces?|small|medium|large|one|1|white|brown|rice|steamed|vegetables)$/.test(w)))return item;
+ const {carbs,protein,fat,kcal}=item.values;
+ if(carbs>1||protein<20||protein>36||fat>19||kcal<125||kcal>290||
+    Math.abs(4*(carbs+protein)+9*fat-kcal)>.14*kcal)return item;
+ const codes=bird[1]==='chicken'?['05009','05013']:['05166','05168'];
+ const lean=/skinless|meat only/.test(name),skin=/with skin|skin on/.test(name);
+ if(lean&&skin)return item;
+ const ids=lean?[codes[1]]:skin?[codes[0]]:codes;
+ const refs=await Promise.all(ids.map(id=>compositionFor(single(id))));
+ if(refs.some(x=>!x)||!refs.some(({values:v})=>Math.abs(v.kcal-kcal)<=45&&
+    Math.abs(v.protein-protein)<=7&&Math.abs(v.fat-fat)<=5))return item;
+ const values={};
+ for(const key of micro){
+   if(['na','d','b7','cr','mo'].includes(key)||key==='a'&&item.values.retinol!=null)continue;
+   const data=refs.map(r=>r.values[key]);
+   if(data.every(n=>Number.isFinite(n)&&n>0)&&Math.max(...data)<=1.3*Math.min(...data))
+     values[key]=data.reduce((a,b)=>a+b,0)/data.length;
+ }
+ const out=fill(item,{values,name:'Roasted '+bird[1]+(lean?', meat only':skin?', with skin':', skin unknown'),
+   source:'USDA SR · '+ids.join(' / '),url:usda});
+ if(!out.match)return item;
+ out.match.method='Food-table estimate';
+ out.match.partial=ids.length>1?[...out.match.keys]:[];
+ if(out.match.keys.includes('b3'))out.match.niacinEquivalent=true;
+ out.estimated=[...new Set([...(item.estimated||[]),...out.match.keys])];
+ return out;
+}
 export async function cookedProfile(item,context='',assumption=''){
  if(!item?.providerEstimate||item.match||item.code||measured(item)||!item.values||!(item.grams>0)||!item.name||
    !macros.every(k=>Number.isFinite(item.values[k])&&item.values[k]>=0)||badPanel(item.values))return item;
  const plan=componentPlan(item,context,assumption)||cookPlan(item.name,context);
- if(!plan)return componentMicros(item,context);
+ if(!plan){
+   const roast=await roastMicros(item,context,assumption);
+   return roast!==item?roast:componentMicros(item,context);
+ }
  if(plan.oats&&item.values.kcal>107&&item.values.kcal<=171&&item.values.protein>=3.4&&item.values.carbs>=16){
    // Oatmeal water content varies. Infer a plausible concentration from
    // the provider's energy density, never from a dry serving assumption.
@@ -541,3 +592,44 @@ export async function cookedProfile(item,context='',assumption=''){
  out.estimated=Object.keys(out.values);
  return out;
 }
+
+// Last resort after direct evidence and whole-recipe matching. Compare the
+// shared micronutrients of plausible food records, never assign a nutrient
+// profile to an unidentified "protein", sauce or blend.
+export async function sharedProfile(item,context=''){
+ if(!item?.providerEstimate||item.match||item.code||item.unconfirmed||item.confirmed||measured(item)||
+    !item.name||!(item.grams>0)||!item.values||!macros.every(k=>Number.isFinite(item.values[k])&&item.values[k]>=0)||
+    badPanel(item.values)||refuse.test(clean(context+' '+item.name+' '+item.note))||
+    /\b(?:allerg\w*|fake|imitation|analogue|alternative|mock|raw|artificial|unidentified|replacement|swap|substitute|except|without)\b|抜き|不明|代替|senza/iu.test(context+' '+item.name+' '+(item.note||'')))return item;
+ const name=clean(item.name);
+ const salad=/^(?:(?:mixed|side|small|fresh|green|garden|simple|leafy|tossed|raw|vegetable|vegetables|salad|lettuce|leaves|leaf|greens|veggies|with|and|light|oil|vinaigrette|dressing|dressed|assorted) ){0,10}(?:salad|greens|lettuce|leaves|vegetables|veggies|dressing|vinaigrette|oil)$/.test(name)&&/\b(?:lettuce|greens|leafy|green salad|garden salad|vegetable salad|salad greens)\b/.test(name)||
+   /^(?:insalata (?:verde|mista)|グリーンサラダ|野菜サラダ)$/.test(name);
+ const meat=name.match(/^(?:(?:cooked|glazed|roasted|grilled|sliced|diced|seared|braised) )*(chicken|beef|pork|turkey) (?:or) (chicken|beef|pork|turkey)(?: pieces| meat)?$/);
+ if(!salad&&(!meat||meat[1]===meat[2]))return item;
+ const {protein,fat,carbs,kcal}=item.values;
+ if(salad?(kcal<12||kcal>170||protein<.5||protein>3.5||fat>14||carbs<1.7||carbs>10):
+    (kcal<100||kcal>330||protein<14||protein>37||fat>23||carbs>14))return item;
+ const codes={chicken:2705931,pork:2705862,beef:2705822,turkey:'05220'};
+ const ids=salad?[2709792,2709822,2709823]:[codes[meat[1]],codes[meat[2]]];
+ const refs=await Promise.all(ids.map(k=>compositionFor(single(k))));
+ if(refs.some(x=>!x))return item;
+ const anchor=salad?'carbs':'protein';
+ const share=Math.min(1,...refs.map(r=>item.values[anchor]/r.values[anchor]),1-Math.max(0,fat-Math.min(...refs.map(r=>r.values.fat)))/100);
+ if(!(share>=.4))return item;
+ const values={};
+ for(const k of micro){
+   if(['na','d','b3','iodine','cr','mo','b7','retinol'].includes(k))continue;
+   const observed=refs.map(x=>x.values[k]);
+   if(!observed.every(v=>Number.isFinite(v)&&v>0)||Math.max(...observed)>2*Math.min(...observed))continue;
+   values[k]=Math.min(...observed)*share;
+ }
+ if(!Object.keys(values).length)return item;
+ const label=salad?'Leafy vegetables only':'Common nutrients of possible meats';
+ const out=fill(item,{name:label,values,source:'USDA · '+ids.join(' / ')+' · '+label,url:usda});
+ if(!out.match)return item;
+ out.match.method='Partial food-group estimate';
+ out.match.partial=[...out.match.keys];
+ out.estimated=[...new Set([...(item.estimated||[]),...out.match.keys])];
+ return out;
+}
+

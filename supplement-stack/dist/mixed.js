@@ -1,4 +1,4 @@
-import {identity} from './identities.js?v=18';
+import {identity} from './identities.js?v=21n';
 
 // A recipe estimate, not a product identity. Portion priors are in grams.
 // Each number refers to an existing USDA SR or FNDDS row, never a model ID.
@@ -77,20 +77,40 @@ function indicated(text,m,countWeight,total){
   if(!hit)return 0;
   const amount=Number(hit[1]),unit=hit[2]||'';
   const g=amount*(unit==='kg'?1000:/^(oz|ounce)/.test(unit)?28.3495:unit.startsWith('g')?1:countWeight||0);
-  // A leading serving weight often describes the whole dish.
-  return g>0&&g<=3000&&(!total||g<total*.98)?g:0;
+  const weighed=/^(?:kg|g|oz|ounce)/.test(unit);
+  if(!weighed&&!countWeight)return 0;
+  // "250 g rice bowl" can name the portion. A later "150 g rice"
+  // describes an ingredient, even when the model guessed a smaller plate.
+  if(weighed&&total&&Math.abs(g-total)<=.5&&hit.index===0&&a.match(before)&&
+      (/^omelet$/u.test(m[0])||/^ (?:bowl|plate|dish|sandwich|salad|wrap)\b/u.test(b)))return 0;
+  if(!(g>0&&g<=3000))return {invalid:true};
+  return {g,weighed};
 }
 const limits={kcal:[35,.36],protein:[3.5,.44],fat:[4.5,.52],carbs:[4.5,.43]};
 function recipe(parts,item) {
-  if(!parts.length||parts.length>12||parts.some(p=>!p.row))return null;
+  if(!parts.length||parts.length>12||parts.some(p=>!p.row||p.invalid))return null;
   const known=Object.keys(limits).filter(k=>Number.isFinite(item.values?.[k]));
-  const free=parts.filter(p=>!p.given);
-  const assigned=parts.filter(p=>p.given).reduce((s,p)=>s+p.g,0);
+  // A gram amount is stronger evidence than a typical weight per slice.
+  // Recipe shares must not dilute measured ingredients to fit a default.
+  const measured=parts.some(p=>p.weighed)&&Number.isFinite(item.grams)&&item.grams>0;
+  const fixed=p=>measured?p.weighed:p.given;
+  const free=parts.filter(p=>!fixed(p));
+  const assigned=parts.filter(fixed).reduce((s,p)=>s+p.g,0);
   const rest=free.reduce((s,p)=>s+p.g,0);
-  if(assigned&&rest&&item.grams>assigned){
-    const factor=(item.grams-assigned)/rest;
-    if(factor>=.25&&factor<=4)for(const p of free)p.g*=factor;
+  const factor=rest?(item.grams-assigned)/rest:0;
+  if(measured){
+    if(!rest&&Math.abs(assigned-item.grams)>Math.max(.5,item.grams*.005))return null;
+    if(rest&&(item.grams-assigned<.1||factor>4||free.length>1&&factor<.25))return null;
   }
+  // Reject unexplained residuals instead of silently compressing two
+  // slices or several eggs into a few grams. These bounds only veto a
+  // fit, they do not supply a serving. Check again after macro fitting.
+  const inconsistent=()=>free.some(p=>p.countMass&&
+    (p.g<p.countMass*.5||p.g>p.countMass*1.5));
+  if(measured&&free.some(p=>!p.countMass&&p.g>=75&&factor<.25))return null;
+  const balanced=assigned>0&&rest>0&&(measured||factor>=.25&&factor<=4);
+  if(balanced)for(const p of free)p.g*=factor;
+  if(inconsistent())return null;
   const weight=()=>parts.reduce((s,p)=>s+p.g,0);
   const value=k=>parts.reduce((s,p)=>s+p.row.values[k]*p.g,0)/weight();
   const error=k=>{
@@ -111,12 +131,12 @@ function recipe(parts,item) {
       }
       p.g=g;
     }
-    if(assigned>0 && item.grams>assigned && (item.grams-assigned)/rest>=.25 && (item.grams-assigned)/rest<=4){
+    if(balanced){
       const scale=(item.grams-assigned)/(weight()-assigned);
       for(const p of free)p.g*=scale;
     }
   }
-  if(known.some(k=>!Number.isFinite(error(k))||error(k)>1))return null;
+  if(inconsistent()||known.some(k=>!Number.isFinite(error(k))||error(k)>1))return null;
   const values={};
   // Missing ingredient values are unknown, never zero.
   for(const k of Object.keys(parts[0].row.values)){
@@ -163,7 +183,8 @@ export function mixed(item,context='',db){
       portion=indicated(s,m,countWeight,item.grams);
       if(portion)break;
     }
-    parts.push({name,id,g:portion||g,given:!!portion,row:db.ids.get(id)?.get()});
+    parts.push({name,id,g:portion?.g||g,given:!!portion,weighed:!!portion?.weighed,
+      countMass:portion&&!portion.weighed?portion.g:null,invalid:portion?.invalid,row:db.ids.get(id)?.get()});
   }
   const pizza=type==='pizza',burger=type==='burger',sandwich=type==='sandwich';
   const hot=['pizza','rice','pasta','egg'].includes(type);

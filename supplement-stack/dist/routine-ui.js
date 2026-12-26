@@ -1,8 +1,8 @@
-import { setTiming } from './meals.js?v=18';
+import { setTiming } from './meals.js?v=21n';
 import { time } from './data.js?v=7e';
-import { isoTime, parseTime } from './hydration-ui.js?v=18';
+import { isoTime, parseTime } from './hydration-ui.js?v=21n';
 
-import { nightEnd } from './adaptive.js?v=18';
+import { nightEnd } from './adaptive.js?v=21n';
 import { routineDefaults, cleanTrip, sweatSummary } from './hydration-plan.js?v=18';
 
 const measures={beforeKg:'Before (kg)',afterKg:'After (kg)',fluidMl:'Drinks (ml)',urineMl:'Urine (ml)'};

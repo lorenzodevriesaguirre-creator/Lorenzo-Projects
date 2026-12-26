@@ -1,13 +1,13 @@
-import {mixed} from './mixed.js?v=18';
-import {withFoodGaps} from './food-gaps.js?v=18';
-import {identity} from './identities.js?v=18';
-import {published} from './evidence.js?v=18';
-import {badPanel} from './label.js?v=18';
+import {mixed} from './mixed.js?v=21n';
+import {withFoodGaps} from './food-gaps.js?v=21n';
+import {identity} from './identities.js?v=21n';
+import {published} from './evidence.js?v=21u';
+import {badPanel,panelInfo} from './label.js?v=21u';
 // Search local food tables, and fill gaps only. All values are per 100 g edible weight.
 import {pantry} from './pantry.js?v=7e';
-import {food} from './meals.js?v=18';
+import {food,niacinFor,needsConversion} from './meals.js?v=21n';
 import {japaneseFoods} from './japan.js';
-import {nutrients,vitamins,minerals} from './references.js?v=18';
+import {nutrients,vitamins,minerals} from './references.js?v=21n';
 const micro = [...vitamins,...minerals];
 export const countMicro = item => micro.filter(k=>Number.isFinite(item.values?.[k])).length;
 export const sparse = item => !item.basisUnit && !item.code && !item.published && !item.match && !item.noAutoMatch && countMicro(item)<12;
@@ -23,7 +23,7 @@ const aliases = new Map();
 for(const [id,phrases] of Object.entries({
   '2708408':'steamed white rice|plain white rice|cooked white rice|white rice cooked without fat|白ご飯|白米|ご飯',
   '2705968':'skinless grilled chicken breast|grilled skinless chicken breast|grilled chicken breast',
-  '05062':'raw chicken breast','11091':'steamed broccoli|boiled broccoli|cooked broccoli','11090':'raw broccoli|ブロッコリー',
+  '05062':'raw chicken breast','11091':'boiled broccoli|cooked broccoli','11090':'raw broccoli|ブロッコリー',
   '2705412':'oat milk','2708202':'tortilla chips','2708206':'doritos nacho cheese',
   '2707920':'oreo|oreo cookies|オレオ|chocolate sandwich cookies','2708150':'cheese crackers',
   '19109':'kitkat|kit kat|キットカット','19155':'snickers|snickers bar','19160':'twix',
@@ -199,6 +199,9 @@ export function fill(item,record) {
     if(!Object.hasOwn(nutrients,k)&&!['retinol','folic','water','kcal'].includes(k))continue;
     if(['sugar','added','fiber'].includes(k)&&v>values.carbs+.1)continue;
     if(['sat','mono','poly','trans'].includes(k)&&v>values.fat+.1)continue;
+    // Regional trace estimates belong to the primary food. Do not transfer
+    // an extra inferred layer to a similar branded or unidentified product.
+    if(record.extraTable && record.estimated?.includes?.(k))continue;
     if(k==='water' && v+(values.fat||0)+(values.protein||0)+(values.carbs||0)>104)continue;
     if((k==='folic' && item.values.b9!=null)||(k==='retinol' && item.values.a!=null))continue;
     values[k]=v;
@@ -216,11 +219,21 @@ export function fill(item,record) {
   if(!keys.length||badPanel(values))return item;
   // Do not create impossible totals by mixing a label with a generic reference.
   if((values.protein||0)+(values.fat||0)+(values.carbs||0)>106)return item;
-  return {...item,values,match:{keys,source:record.source,url:record.url,name:record.name,code:record.code}};
+  return {...item,values,match:{keys,source:record.source,url:record.url,name:record.name,code:record.code,
+    ...(record.niacinEquivalent&&keys.includes('b3')?{niacinEquivalent:true}:{})}};
 }
 // A generic prediction must not erase a meaningful qualifier from the original.
 const qualifiers=new Set('vegan plant nondairy imitation substitute dairyfree skim fatfree lowfat reduced nonfat light diet unsalted salted sweetened unsweetened fried baked raw cooked dry dried candied stuffed croissant dip spread breaded filled pastry cracker sandwich sauce soup salad cake pizza flavour flavored flavoured'.split(' '));
 function keepsQualifiers(original,suggestion){
+  // For a single suggested ingredient, close macros cannot change its preparation.
+  const from=words(original), to=words(suggestion);
+  const explicit=['steamed','boiled','drained','rinsed'];
+  if(explicit.some(k=>from.includes(k)&&!to.includes(k)))return false;
+  if(from.includes('soft')&&from.includes('boiled')&&to.includes('hard'))return false;
+  if(from.includes('canned')||from.includes('tinned')){
+    if((from.includes('undrained')||from.includes('liquid'))&&to.includes('drained'))return false;
+    if(from.includes('tuna')&&['oil','water','brine'].some(k=>from.includes(k)&&!to.includes(k)))return false;
+  }
   const terms=words(suggestion);
   return words(original).every(t=>!qualifiers.has(t)||terms.includes(t));
 }
@@ -306,6 +319,8 @@ function gelatinCandy(db,item,context){
 }
 // Do not replace measured values, rejected estimates or an existing match.
 export async function enrich(item,suggestion='',context='') {
+  if(item.niacinEquivalent==null && item.typed?.includes?.('b3') && typeof context==='string' && context && panelInfo(context).niacinEquivalent)
+    item={...item,niacinEquivalent:true};
   if(item.basisUnit || item.match || item.noAutoMatch || !item.values || !item.name)return item;
   if(suggestion && !keepsQualifiers(item.name,suggestion))return item;
   // A contradictory qualifier must win over an exact alias or a secondary suggestion.
@@ -323,7 +338,7 @@ export async function enrich(item,suggestion='',context='') {
   const query=suggestion||item.name;
   if(!suggestion){
     const [world,norway]=await Promise.all([
-      import('./world.js?v=18').catch(()=>null),import('./norway.js?v=18').catch(()=>null)
+      import('./world.js?v=21n').catch(()=>null),import('./norway.js?v=18').catch(()=>null)
     ]);
     const regional=world?.worldMatch(item.name)??norway?.norwayMatch(item.name);
     // Do not borrow generic meat or dairy nutrients for a qualified alternative.
@@ -444,18 +459,24 @@ export function composite(item,parts) {
   const weight=parts.reduce((s,x)=>s+x.grams,0);
   if(Math.abs(weight-100)>5)return item;
   const values={},partial=[];
+  // Convert each component first when any table already supplies niacin
+  // equivalents. Adding tryptophan to the blended NE value counts it twice.
+  const useNE=parts.some(x=>x.values.b3!=null&&!needsConversion(x));
+  const incomplete=(x,k)=>x.partial?.includes?.(k)||x.match?.keys?.includes?.(k)&&x.match.partial?.includes?.(k);
   for(const k of new Set(parts.flatMap(x=>Object.keys(x.values)))){
-    const known=parts.filter(x=>Number.isFinite(x.values[k]));
+    const known=parts.filter(x=>Number.isFinite(x.values[k])&&!(x.extraTable&&x.estimated?.includes?.(k)));
     const knownMass=known.reduce((s,x)=>s+x.grams,0);
     if(known.length!==parts.length){
       if(!micro.includes(k)||knownMass<weight*.8)continue;
       partial.push(k);
     }
-    const v=known.reduce((s,x)=>s+x.grams*x.values[k],0)/weight;
+    if(!partial.includes(k)&&known.some(x=>incomplete(x,k)||(k==='b3'&&needsConversion(x)&&
+      (!Number.isFinite(x.values.trp)||incomplete(x,'trp')))))partial.push(k);
+    const v=known.reduce((s,x)=>s+(k==='b3'&&useNE?niacinFor(x)*100:x.grams*x.values[k]),0)/weight;
     if(v>0 || known.length===parts.length)values[k]=v;
   }
   if(!compatible(item.values,values) || countMicro({values})<8)return item;
-  const estimated=fill(item,{values,name:parts.map(x=>x.name).join(' + '),source:'Ingredient estimate · '+parts.map(x=>x.grams+' g '+x.source).join(' + ')});
+  const estimated=fill(item,{values,niacinEquivalent:useNE,name:parts.map(x=>x.name).join(' + '),source:'Ingredient estimate · '+parts.map(x=>x.grams+' g '+x.source).join(' + ')});
   if(estimated.match)estimated.match.partial=partial.filter(k=>estimated.match.keys.includes(k));
   return estimated;
 }
@@ -485,7 +506,7 @@ export async function exactFood(name,strict=false) {
   const text=String(name??'').trim().normalize('NFKC');
   if(!text||text.length>500)return;
   const [world,norway]=strict?[]:await Promise.all([
-    import('./world.js?v=18').catch(()=>null),import('./norway.js?v=18').catch(()=>null)
+    import('./world.js?v=21n').catch(()=>null),import('./norway.js?v=18').catch(()=>null)
   ]);
   // Only an exact named preparation can explicitly include an exclusion,
   // e.g. broth left uneaten or peeled fruit. Never strip these qualifiers.

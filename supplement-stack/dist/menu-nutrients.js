@@ -71,7 +71,7 @@ function official(item){
 async function reference(code){
   if(code==='F000679')return australianBeef;
   if(code==='F002428')return australianCheese;
-  if(/^(jp|uk)/.test(code))return (await import('./world.js?v=18')).worldFood(code);
+  if(/^(jp|uk)/.test(code))return (await import('./world.js?v=21n')).worldFood(code);
   const fndds=code.length===7;
   const mod=fndds?await import('./fndds.js?v=10'):null;
   const raw=fndds?mod.default[code]:pantry[code]??(await import('./foods.js?v=7e')).default[code];

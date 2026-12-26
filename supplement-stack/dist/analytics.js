@@ -5,6 +5,9 @@ export function clockLabel(minute) {
   const offset = Math.floor(minute / 1440);
   return time(((minute % 1440) + 1440) % 1440) + (offset ? ' ' + (offset > 0 ? '+' : '') + offset + 'd' : '');
 }
+export function doseTime(dose) {
+  return clockLabel(dose.minute) + (dose.assumed === true ? ' (time assumed)' : '');
+}
 export function calendarDay(key, minute) {
   const [year, month, day] = key.split('-').map(Number);
   return new Date(Date.UTC(year, month - 1, day + Math.floor(minute / 1440))).toISOString().slice(0, 10);
@@ -65,13 +68,14 @@ export function logSummary(recent,id) {
   const amounts=rows.map(r=>total(r.doses,id));
   const latest=rows.findLast(r=>r.doses.length);
   const measure=n=>quantity(n,id);
+  const describe=dose=>doseTime(dose)+' · '+measure(dose.amount);
   const week=(items,title)=>{
     const log=items.filter(v=>v>0);
     return `${title} · ${log.length}/${items.length} days · ${log.length?measure(log.reduce((a,b)=>a+b))+' total · median '+measure(median(log))+' · range '+measure(Math.min(...log))+'–'+measure(Math.max(...log)):'no logs'}`;
   };
-  return `<details data-log-trail><summary>Daily amounts · ${rows.length} days</summary><p>${latest?'Last log · '+latest.date+' · '+clockLabel(latest.doses.at(-1).minute)+' · '+measure(latest.doses.at(-1).amount):'No records for this supplement.'}</p>
+  return `<details data-log-trail><summary>Daily amounts · ${rows.length} days</summary><p>${latest?'Last log · '+latest.date+' · '+describe(latest.doses.at(-1)):'No records for this supplement.'}</p>
     <p>${week(amounts.slice(-7),'Last 7 days including today')}<br>${week(amounts.slice(-14,-7),'Prior week')}<br>Only logged days enter the median and range.</p>
-    <table class="study-table"><thead><tr><th>Date</th><th>Doses</th><th>Total</th></tr></thead><tbody>${rows.reverse().map(r=>`<tr><td>${r.date}</td><td>${r.doses.map(x=>clockLabel(x.minute)+' · '+measure(x.amount)).join('<br>') || '—'}</td><td>${r.doses.length?measure(total(r.doses,id)):'—'}</td></tr>`).join('')}</tbody></table></details>`;
+    <table class="study-table"><thead><tr><th>Date</th><th>Doses</th><th>Total</th></tr></thead><tbody>${rows.reverse().map(r=>`<tr><td>${r.date}</td><td>${r.doses.map(describe).join('<br>') || '—'}</td><td>${r.doses.length?measure(total(r.doses,id)):'—'}</td></tr>`).join('')}</tbody></table></details>`;
 }
 export function waterMoments(day) {
   return [...new Set([...day.water,...(day.other||[]),...Object.values(day.meals)].map(m=>m.at))].sort((a,b)=>a-b);

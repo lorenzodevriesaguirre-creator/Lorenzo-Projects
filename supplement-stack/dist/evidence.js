@@ -1,6 +1,6 @@
 // Data per bottle from Meiji's own Japanese labels. Follow each JAN link below.
 // Skip ranged vitamin D, fibre and B2 declarations. 糖質 is not 糖類.
-import {panelInfo,badPanel,gtin} from './label.js?v=18';
+import {panelInfo,badPanel,gtin} from './label.js?v=21u';
 const compact=s=>String(s||'').normalize('NFKC').toLowerCase().replace(/([ぁ-ヿ一-龯ー])\s+(?=[ぁ-ヿ一-龯ー])/gu,'$1');
 const macro=['kcal','protein','fat','carbs'];
 const meiji='https://www.meiji.co.jp/products/sports/';
@@ -120,6 +120,24 @@ function uniqueOwner(items,text){
   const top=Math.max(...scores);
   return top && scores.filter(n=>n===top).length===1?scores.indexOf(top):-1;
 }
+// A raw IU, RE or folate figure copied into a model mass field cannot
+// establish µg, RAE or DFE. Never discard an independently verified value.
+// This only runs for the uniquely linked product with agreeing macros.
+function checkUnitEvidence(x,text,read){
+  const line=text.normalize('NFKC').toLowerCase().replace(/μ/g,'u');
+  const fields=[
+    ['d',/(?:vitamin[ae]?|vit\.?|ビタミン) *d[23]? *[:=]? *\d+(?:[.,]\d+)? *i\.?u\.?(?![a-z])/u],
+    ['e',/(?:vitamin[ae]?|vit\.?|ビタミン) *e *[:=]? *\d+(?:[.,]\d+)? *i\.?u\.?(?![a-z])/u],
+    ['a',/(?:vitamin[ae]?|vit\.?|ビタミン) *a *[:=]? *\d+(?:[.,]\d+)? *(?:i\.?u\.?|ug|mcg)(?![a-z]| *rae)/u],
+    ['b9',/(?:folate|folic acid|folati|acido folico|葉酸) *[:=]? *\d+(?:[.,]\d+)? *(?:ug|mcg)(?![a-z]| *dfe)/u]
+  ];
+  for(const [k,pattern] of fields){
+    if(read[k]!=null||x.values[k]==null||!pattern.test(line)||
+      ['published','manual','typed','scanned','printed','confirmedKeys','calculated'].some(key=>x[key]===true||x[key]?.includes?.(k)))continue;
+    delete x.values[k];
+    x.unquantified=[...new Set([...(x.unquantified||[]),k])];
+  }
+}
 // Attach evidence to an item only when its identity or nutrition uniquely
 // links it to that panel. Never share a dinner-level ingredient list.
 export function associate(items,description,photos,panels,compatible,correction){
@@ -161,10 +179,14 @@ export function associate(items,description,photos,panels,compatible,correction)
     const eligible=items.map((x,i)=>({x,i,read:panel(text,x)})).filter(({x,read})=>read&&compatible(x.values,read));
     const named=uniqueOwner(items,text);
     const index=eligible.length===1?eligible[0].i:named;
+    // An explicit photo assignment also applies to a single returned item.
+    // Another unclaimed view can be a different purchase, even with similar macros.
+    if(items.length===1&&owners.some(v=>v.includes(0))&&!ids.includes(0))continue;
     const owner=items.length===1?0:ids.length===1?ids[0]:index;
     if(owner<0||!items[owner]||ids.length>1&&!ids.includes(owner))continue;
     if(invalid.has(owner)||index!==-1&&index!==owner||named!==-1&&named!==owner)continue;
-    if(panelInfo(text).ambiguous)continue;
+    const panelDetails=panelInfo(text);
+    if(panelDetails.ambiguous)continue;
     if(panel(text,items[owner])&&!eligible.some(e=>e.i===owner))continue;
     linked[owner].push(j);
     const x=items[owner];
@@ -173,11 +195,13 @@ export function associate(items,description,photos,panels,compatible,correction)
     if(!read||x.code||x.match||correction||eligible.length>1&&named!==owner)continue;
     if(!['kcal','protein','carbs'].some(k=>read[k]>0&&x.values[k]>0))continue;
 
+    checkUnitEvidence(x,text,read);
     const keys=Object.keys(read).filter(k=>x.values[k]==null);
     if(keys.length&&!badPanel({...read,...x.values})){
       for(const key of keys){
         const known=proposals[owner].get(key);
-        if(!known)proposals[owner].set(key,{value:read[key],photos:[j+1]});
+        if(!known)proposals[owner].set(key,{value:read[key],photos:[j+1],ne:panelDetails.niacinEquivalent});
+        else if(key==='b3'&&known.ne!==panelDetails.niacinEquivalent)known.conflict=true;
         else if(Math.abs(known.value-read[key])>1e-6)known.conflict=true;
         else known.photos.push(j+1);
       }
@@ -188,6 +212,7 @@ export function associate(items,description,photos,panels,compatible,correction)
     const values={...item.values,...Object.fromEntries(entries.map(([key,p])=>[key,p.value]))};
     if(!entries.length||badPanel(values))continue;
     item.values=values;
+    if(entries.some(([k])=>k==='b3'))item.niacinEquivalent=!!prop.get('b3').ne;
     item.scanned=[...new Set([...(item.scanned||[]),...entries.map(([k])=>k)])];
     item.panelPhotos={...item.panelPhotos,...Object.fromEntries(entries.map(([key,p])=>[key,p.photos]))};
   }

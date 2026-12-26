@@ -1,7 +1,7 @@
 // A public product query is chosen from this list. Never pass a raw meal,
 // free-text note, health detail, image, or model instruction to name search.
-import {gtin,badPanel} from './label.js?v=18';
-import {compatible} from './composition.js?v=18';
+import {gtin,badPanel} from './label.js?v=21u';
+import {compatible} from './composition.js?v=21u';
 const titles=['Nutella Ferrero','Nutella Biscuits','Kinder Bueno','Kinder Bueno White','Kinder Chocolate','Kinder Country','Oreo Original','Lotus Biscoff','KitKat Original','Twix Original','Snickers Original','Mars Bar','Ritz Original','Pringles Original','Pringles Sour Cream and Onion','Pocky Chocolate','Pocky Strawberry','Lindt Excellence 70%','Haribo Goldbears','Toblerone Milk Chocolate','Nature Valley Oats and Honey','Coca-Cola Zero Sugar','Coca-Cola Original Taste','Pepsi Max','Red Bull Energy Drink','Red Bull Sugarfree','Alpro Soya Original','Oatly Barista Edition','Skyr Natural Arla','Fage Total 0%','Fage Total 5%','Babybel Original','Philadelphia Original','Yakult Original','Meiji Milk Chocolate','Calbee Jagabee','Calbee Jagarico Salad','Kikkoman Soy Sauce','CLIF Bar Chocolate Chip','CLIF Bar Energy Bar Chocolate Chip','CLIF Bar Crunchy Peanut Butter','CLIF Bar White Chocolate Macadamia Nut'];
 const key=x=>String(x??'').normalize('NFKC').toLowerCase().replace(/[^a-z0-9% ]+/g,' ').trim().split(/\s+/).sort().join(' ');
 const allowed=new Map(titles.map(x=>[key(x),x]));

@@ -117,3 +117,12 @@
   #nutrition .photo-grid .preview b{left:3px;bottom:3px}
   #nutrition .find-tools{grid-template-columns:minmax(0,1fr) 90px}
 }
+#nutrition #nt-status:not(:empty):has(.cafe-dose){background:var(--surface);color:var(--ink);text-wrap:pretty;border-inline-start:0;border-radius:12px}
+#nutrition[data-view=identify] #nt-status:has(.cafe-dose)+[data-do=analyze]{display:none}
+#nutrition #nt-status:has(.cafe-dose)>small{display:block;margin-top:3px;color:var(--muted)}
+#nutrition .cafe-dose,#nutrition .cafe-dose label{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+#nutrition .cafe-dose{margin-top:10px}
+#nutrition .cafe-dose label{flex:1 0 104px;padding:0}
+#nutrition .cafe-dose label input{flex:1;min-width:70px;width:70px;margin:0;min-height:44px;font-size:1rem}
+#nutrition .cafe-dose .nchip{flex:1 0 auto;width:auto;min-height:44px;max-width:100%;white-space:normal}
+#nutrition #nt-status:has(.cafe-dose)>select{width:100%;min-height:44px;margin:6px 0 0;font-size:1rem}

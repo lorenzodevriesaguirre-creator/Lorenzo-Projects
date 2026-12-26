@@ -7,7 +7,7 @@ function portion(item,area){
   valid(object(item)&&typeof item.name==='string'&&object(item.values),area);
   valid(item.basisUnit==null||['g','ml','serving'].includes(item.basisUnit),area);
   if(item.basisUnit==='serving')valid(positive(item.servings)&&item.servings<=100,area);
-  else valid(positive(item.grams),area);
+  else if (item.basisUnit!=='ml' || item.grams!=null) valid(positive(item.grams),area);
   if(item.basisUnit==='ml'||item.ml!=null)valid(positive(item.ml),area);
   if(item.servings!=null)valid(positive(item.servings),area);
   for(const v of Object.values(item.values))valid(v===null||Number.isFinite(v)&&v>=0&&v<1e10,area);
@@ -20,16 +20,33 @@ function portion(item,area){
   if(item.match)valid(object(item.match)&&Array.isArray(item.match.keys)&&item.match.keys.every(k=>typeof k==='string'),area);
 }
 function recipe(x,area){
-  valid(object(x)&&typeof x.name==='string'&&Array.isArray(x.items)&&x.items.length,area);
+  // The legacy portion sliders allowed all ingredients to be set to zero.
+  const moistureOnly = area === 'logged meals' && x?.original === true;
+  valid(object(x)&&typeof x.name==='string'&&Array.isArray(x.items)&&(x.items.length||moistureOnly),area);
   if(x.image!=null)valid(typeof x.image==='string'&&x.image.length<=2000000,area);
   if(x.review!=null)valid(object(x.review),area);
   if(x.review?.links!=null)valid(Array.isArray(x.review.links)&&x.review.links.every(t=>typeof t==='string'),area);
   for(const food of x.items)portion(food,area);
 }
+// Both calendar spellings have been accepted for version 3. Use the same keys
+// as dayKey() so that valid imports can be read and exported a second time.
+export function calendarMap(dict){
+  const keys=Object.keys(dict);
+  if(!keys.some(k=>/-0\d/.test(k)))return dict;
+  const normalized={};
+  for(const key of keys){
+    valid(/^\d{4}-\d{1,2}-\d{1,2}$/.test(key),'calendar dates');
+    const [year,month,day]=key.split('-');
+    const canonical=year+'-'+Number(month)+'-'+Number(day);
+    valid(!Object.hasOwn(normalized,canonical),'duplicate dates');
+    normalized[canonical]=dict[key];
+  }
+  return normalized;
+}
 export function inspectBackup(state){
   const days=new Map();
   for(const dict of [state.days,state.hdays]){
-    for(const key of Object.keys(dict)){
+    for(const key of Object.keys(calendarMap(dict))){
       const [year,month,day]=key.split('-').map(Number);
       const dt=new Date(Date.UTC(year,month-1,day));
       valid(dt.getUTCDate()===day&&dt.getUTCMonth()===month-1&&dt.getUTCFullYear()===year,'calendar dates');
@@ -48,7 +65,10 @@ export function inspectBackup(state){
       if(m.recipe!=null)recipe(m.recipe,'logged meals');
     }
     valid(Array.isArray(h.supplements??[]),'supplements');
-    for(const x of h.supplements??[])portion(x,'supplements');
+    for (const x of h.supplements ?? []) {
+      portion(x, 'supplements');
+      if (x.at != null) valid(Number.isInteger(x.at) && x.at >= 0 && x.at < 2880, 'supplement time');
+    }
   }
   const n=state.nutrition;
   if(n!=null){
@@ -63,7 +83,7 @@ export function inspectBackup(state){
 export function restoreChecked(storage,key,expected,backup){
   if(storage.getItem(key)!==expected)throw Error('Records changed. Reload before restoring.');
   inspectBackup(backup);
-  const next=JSON.stringify(backup);
+  const next=JSON.stringify({...backup,days:calendarMap(backup.days),hdays:calendarMap(backup.hdays)});
   storage.setItem(key,next);
   if(storage.getItem(key)!==next)throw Error('Restore could not be verified.');
 }

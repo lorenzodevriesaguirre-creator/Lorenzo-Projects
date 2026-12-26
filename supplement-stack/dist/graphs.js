@@ -1,5 +1,5 @@
-import {clockLabel as time, calendarDay, adjacent, studyStatus, capsuleDetails, logSummary} from './analytics.js?v=18';
-import {csv,selection} from './util.js?v=10';
+import {clockLabel as time, doseTime, calendarDay, adjacent, studyStatus, capsuleDetails, logSummary} from './analytics.js?v=21n';
+import {csv,selection} from './util.js?v=21n';
 import { bLabel, ids, supplements, scenarios, vacation, quantity, total, sources } from './data.js?v=7e';
 import { exposure } from './model.js?v=7e';
 
@@ -104,7 +104,7 @@ function studyTable(sid, list, other) {
   const ratio = sid==='k2' && dose.amount ? ' · '+number(1000/dose.amount)+'× the first dose' : '';
   return `<p>${doses.length?'First dose':'Comparison'} · ${quantity(dose.amount,sid)}. Study · ${refDose[sid]}${ratio}.
     ${doses.length>1||other?.filter(d=>d.supplement===sid).length>1?'Each profile starts with the first dose only. Later doses do not add another study curve.':''}</p>
-    <p>Group mean · 0–${lastHour} h · ${time(origin)} to ${time(origin+lastHour*60)}.<br>
+    <p>Group mean · 0–${lastHour} h · ${doseTime(dose)} to ${time(origin+lastHour*60)}.<br>
     Highest sample · ≈ ${number(peak)} ${ref.unit} at +${peakHour} h${origin+peakHour*60>BED?' · outside view':''}.</p>
     <table class="study-table"><thead><tr><th>Sample</th>${sid==='tyrosine'?'<th>nmol/mL</th>':''}<th>${ref.unit}</th></tr></thead><tbody>${ref.points.map(([h,v],i)=>{
       const t=origin+h*60;
@@ -219,11 +219,11 @@ function chart({ curves, max, unit, title, width, compact, now, band, doses }) {
   const symbols = relevant
     .map((d, i) => {
       const offset = relevant.slice(0, i).filter((a) => a.minute === d.minute).length;
-      return `<circle cx="${x(d.minute) + offset * 7}" cy="9" r="3" stroke="${seriesColor(d.supplement)}" fill="${d.logged ? seriesColor(d.supplement) : 'var(--surface)'}"><title>${time(d.minute)} · ${quantity(d.amount, d.supplement)}</title></circle>`;
+      return `<circle cx="${x(d.minute) + offset * 7}" cy="9" r="3" stroke="${seriesColor(d.supplement)}" fill="${d.logged ? seriesColor(d.supplement) : 'var(--surface)'}"><title>${doseTime(d)} · ${quantity(d.amount, d.supplement)}</title></circle>`;
     })
     .join('');
   return `<svg tabindex="0" aria-keyshortcuts="ArrowLeft ArrowRight Home End PageUp PageDown" class="chart ${compact ? 'compact' : ''}" data-left="${left}" data-width="${dx}" data-viewwidth="${w}" viewBox="0 0 ${w} ${h}" role="img" aria-label="${title}, ${unit}, from ${time(START)} to ${time(BED)}">
-  ${grid}${labels}${bandPath}${paths}${dots}${peaks}${symbols}
+  ${grid}${labels}<g data-plot>${bandPath}${paths}${dots}${peaks}${symbols}</g>
   <line x1="${x(sleepAt)}" x2="${x(sleepAt)}" y1="8" y2="${bottom}" stroke="var(--graph-d3)" stroke-width="2"><title>Bedtime ${time(sleepAt)}</title></line>
   ${now >= START && now <= BED ? `<line x1="${x(now)}" x2="${x(now)}" y1="${top}" y2="${bottom}" stroke="var(--separation)" stroke-width="1.3" stroke-dasharray="2 3"><title>Current time: ${time(now)}</title></line>` : ''}
   <circle data-selected-point data-max="${max}" data-top="${top}" data-bottom="${bottom}" r="4.1" fill="var(--series)" stroke="var(--surface)" stroke-width="1.6" visibility="hidden"/>
@@ -265,27 +265,152 @@ export function graphMarkup() {
     </details>`;
 }
 
-export function setupGraphs(root, getData) {
+// Touch-down is ambiguous on a scrollable chart. Commit a tap on release and
+// start scrubbing only after horizontal intent. Leave vertical pans to the page.
+export function trackPlot(panel, host, selector, read) {
+  const tip = document.createElement('div');
+  tip.className = 'floating-readout';
+  tip.setAttribute('aria-hidden', 'true');
+  panel.append(tip);
+  tip.hidden = true;
+  let active, frame, timer;
+  function reset() {
+    if (frame) cancelAnimationFrame(frame);
+    if (timer) clearTimeout(timer);
+    frame = timer = active = null;
+    if (!tip.hidden) tip.hidden = true;
+  }
+  function display(svg, clientX) {
+    if (!svg.isConnected) return;
+    const rect = svg.getBoundingClientRect();
+    if (!rect.width) return;
+    const text = read(svg, clientX, rect);
+    if (!text) return;
+    if (tip.textContent !== text) tip.textContent = text;
+    tip.hidden = false;
+    const full = panel.classList.contains('expanded');
+    const header = full && panel.querySelector('[data-expand]')?.closest('.section-title');
+    const upper = header ? header.getBoundingClientRect().bottom + 6 : 10;
+    const bottom = (full ? innerHeight : document.getElementById('viewport').getBoundingClientRect().bottom) - 8;
+    const x = Math.max(10, Math.min(innerWidth - tip.offsetWidth - 10, clientX - tip.offsetWidth / 2));
+    const height = tip.offsetHeight;
+    // Draw above the finger, or below the graph when the header occupies the space.
+    let y = rect.top - height + 10;
+    if (y < upper && rect.bottom + height <= bottom) y = rect.bottom;
+    tip.style.top = Math.round(Math.max(upper, Math.min(bottom - height, y))) + 'px';
+    tip.style.left = Math.round(x) + 'px';
+  }
+  function expire() {
+    clearTimeout(timer);
+    timer = setTimeout(reset, 2100);
+  }
+  function sample() {
+    frame = null;
+    if (!active) return;
+    const {svg, x} = active;
+    display(svg, x);
+    active.last = x;
+  }
+  host.addEventListener('pointerdown', e => {
+    const svg = e.target.closest(selector);
+    if (!svg || e.button !== 0 || !e.isPrimary) return;
+    active = {svg, id:e.pointerId, start:e.clientX, y:e.clientY, x:e.clientX, drag:e.pointerType !== 'touch'};
+    if (e.isTrusted) svg.setPointerCapture?.(e.pointerId);
+    if (active.drag) sample();
+  });
+  host.addEventListener('pointermove', e => {
+    if (!active) {
+      // A mouse can enter the plot with the primary button already down.
+      if (e.buttons === 1 && e.pointerType !== 'touch') {
+        const svg = e.target.closest(selector);
+        if (svg) { display(svg, e.clientX); expire(); }
+      }
+      return;
+    }
+    if (active.id !== e.pointerId) return;
+    active.x = e.clientX;
+    if (!active.drag) {
+      const dx = Math.abs(e.clientX - active.start), dy = Math.abs(e.clientY - active.y);
+      if (Math.max(dx, dy) < 6) return;
+      if (dy >= dx) return reset();
+      active.drag = true;
+    }
+    if (!frame) frame = requestAnimationFrame(sample);
+  });
+  host.addEventListener('pointerup', e => {
+    if (active?.id !== e.pointerId) return;
+    if (frame) cancelAnimationFrame(frame);
+    active.x = e.clientX;
+    if (active.last !== active.x) sample();
+    active = frame = null;
+    expire();
+  });
+  host.addEventListener('pointercancel', reset);
+  host.addEventListener('lostpointercapture', () => { if (active) reset(); });
+  // A fixed readout must never outlive the plot it describes.
+  for (const name of ['pointerdown','keydown','scroll','visibilitychange']) {
+    document.addEventListener(name, reset, {capture:true, passive:true});
+  }
+  window.addEventListener('resize', reset, {passive:true});
+  return reset;
+}
+
+// This real, session-only view setting can use WebKit's native switch.
+// Keep record selection, reminders and model parameters as ordinary inputs.
+function overnightSwitch(input) {
+  if (!('switch' in input)) return;
+  input.switch = true;
+  // WebKit 321591: a scroll or cancelled touch can end with a click even
+  // outside the switch. Never cancel a touch or synthesize an activation.
+  let start, moved, ignoreUntil = 0;
+  const passive = {passive: true};
+  input.parentElement.addEventListener('touchstart', event => {
+    ignoreUntil = 0;
+    start = event.target === input && event.touches[0];
+    moved = event.touches.length !== 1;
+  }, passive);
+  function track(event) {
+    const point = event.changedTouches[0];
+    if (!start || !point || moved) return;
+    moved = Math.abs(point.clientY - start.clientY) > 10 ||
+      Math.abs(point.clientX - start.clientX) > input.offsetWidth + 8;
+  }
+  input.addEventListener('touchmove', track, passive);
+  function finish(event) {
+    track(event);
+    if (moved || event.type === 'touchcancel') ignoreUntil = performance.now() + 500;
+    start = null;
+  }
+  input.addEventListener('touchend', finish, passive);
+  input.addEventListener('touchcancel', finish, passive);
+  input.addEventListener('keydown', () => { ignoreUntil = 0; });
+  input.addEventListener('click', event => {
+    if (performance.now() < ignoreUntil) event.preventDefault();
+    ignoreUntil = 0;
+  });
+}
+
+export function setupGraphs(root, getData, refreshPlot = () => {}, focusInView = el => el?.focus()) {
   let cursor = START,
     visible = new Set(ids),
     seriesComparison = '';
-  let currentData,
-    followNow = true,
-    tooltipTimer;
-  const tooltip = document.createElement('div');
-  tooltip.className = 'floating-readout';
-  tooltip.hidden = true;
-  root.append(tooltip);
+  // Clamping a filtered view should not discard the time the user selected.
+  let currentData, requestedMinute, followNow = true;
   const area = root.querySelector('#charts'),
     slider = root.querySelector('#cursor');
+  const resetPointer = trackPlot(root, area, '.chart', moveCursor);
   let dayId;
   const basis=root.querySelector('#basis'),overnight=root.querySelector('#overnight');
+  overnightSwitch(overnight);
+  const filters = overnight.closest('.graph-filters');
   function restoreDate(date){
     const saved=selection(date,'kinetics');
     dayId=date;
     visible=new Set(Array.isArray(saved.ids)?ids.filter(k=>saved.ids.includes(k)):ids);
     for(const el of root.querySelectorAll('[data-series-toggle]'))el.checked=visible.has(el.dataset.seriesToggle);
-    followNow=!Number.isFinite(saved.cursor);cursor=followNow?START:saved.cursor;
+    followNow=!Number.isFinite(saved.cursor);
+    requestedMinute = followNow ? null : saved.cursor;
+    cursor = requestedMinute ?? START;
     basis.value=['plan','logged'].includes(saved.basis)?saved.basis:'forecast';
     overnight.checked=!!saved.night;
     root.querySelector('#comparison').value=saved.compare||'';
@@ -299,10 +424,10 @@ export function setupGraphs(root, getData) {
   }
   const units=sid=>reference[sid]?.unit||supplements[sid].unit;
   function exportSeries(){
-    const {list,other,shownIds}=currentData;
+    const {list,other,shownIds,shownDoses}=currentData;
     const {prefs,prev}=currentData;
     const rows=[['Routine','Date','Clock','Minute','Supplement','Selection','Curve','Study dose','Unit','Value','Status','Elapsed h','Source','Half-life h','Absorption half-life h','Lag min','Carryover','2 h bound','9 h bound','Intake','Intake unit']];
-    const times=new Set([...sampleMinutes.filter((_,i)=>i%3===0),BED,cursor,sleepAt,...[...list,...(other||[])].map(x=>x.minute)]);
+    const times=new Set([...sampleMinutes.filter((_,i)=>i%3===0),BED,cursor,sleepAt,...shownDoses.map(x=>x.minute)]);
     const groups=[list,...(other?[other]:[])];
     for (const id of shownIds.filter(id=>reference[id])) for(const group of groups)
       for(const [minute] of samplePoints(id,group)) if(minute<=BED)times.add(minute);
@@ -339,7 +464,8 @@ export function setupGraphs(root, getData) {
     if (kind === 'intake') points = stepPoints(doses, id);
     return { id, kind, points, compare };
   }
-  function updateCursor() {
+  function updateCursor(manual = true) {
+    if (manual && !followNow) requestedMinute = cursor;
     if (!currentData) return;
     const { list, other, prev, prefs } = currentData;
     slider.value = cursor;
@@ -381,7 +507,7 @@ export function setupGraphs(root, getData) {
       if(doses)doses.innerHTML=(sid==='caffeine'?[...prev.list,...list]:list).filter(x=>x.supplement===sid).map(d=>{
         const status=prev.list.includes(d)?prev.label:d.logged?'Logged':basis.value==='plan'?'Plan':'Upcoming';
         const result=cursor<d.minute?'Due later':sid==='theanine'&&cursor-d.minute<10?'Awaiting absorption':'≈ '+number(exposure([d],sid,cursor,prefs.half))+' mg';
-        return `<div>${status} · ${time(d.minute)} · ${quantity(d.amount,sid)} → ${result}</div>`;
+        return `<div>${status} · ${doseTime(d)} · ${quantity(d.amount,sid)} → ${result}</div>`;
       }).join('');
       if(sid==='caffeine'&&prefs.sensitivity&&total([...prev.list,...list],sid)){
         const endpoints=[2,9].map(h=>number(exposure([...prev.list,...list],sid,cursor,h)));
@@ -401,12 +527,23 @@ export function setupGraphs(root, getData) {
         if(panel)panel.querySelector('[data-component-time]').textContent=time(cursor);
       }
     }
-    selection(dayId,'kinetics',{ids:[...visible],cursor:followNow?null:cursor,basis:basis.value,compare:seriesComparison,night:overnight.checked});
+    selection(dayId,'kinetics',{ids:[...visible],cursor:followNow?null:requestedMinute,basis:basis.value,compare:seriesComparison,night:overnight.checked});
   }
-  function render() {
-    tooltip.hidden = true;
+  function render(keepFilters = false) {
+    // Replacing a long plot list can reset WebKit's scroll position or move
+    // the controls by several charts. Anchor the filter block while in use.
+    const scroller = root.closest('.expanded, #viewport');
+    const scroll = scroller?.scrollTop;
+    const top = scroller && (keepFilters || scroll > 0) ? filters.getBoundingClientRect().top : null;
+    const hold = top !== null && (keepFilters || top < scroller.getBoundingClientRect().bottom);
+    resetPointer();
     const date=root.dataset.day;
-    const focusedSeries=document.activeElement?.closest('svg.chart')?.closest('[data-profile]')?.dataset.profile;
+    // A timestamp can belong to several supplements. Keep keyboard focus
+    // within the same profile, including its expanded study and source links.
+    const focused = document.activeElement;
+    const profile = area.contains(focused) && focused.closest('[data-profile]');
+    const summaryIndex = profile && focused.matches('summary')
+      ? Array.from(profile.querySelectorAll('summary')).indexOf(focused) : -1;
     if(dayId!==date)restoreDate(date);
     const trails=new Set([...area.querySelectorAll('[data-log-trail][open]')].map(d=>d.closest('.profile').dataset.profile));
     const open=new Set([...area.querySelectorAll('details[open]')].map(d=>d.closest('.profile').dataset.profile));
@@ -417,7 +554,6 @@ export function setupGraphs(root, getData) {
     const prev=basis.value==='logged'&&prior.list.some(d=>!d.logged)?{list:prior.list.filter(d=>d.logged),label:'No prior logs'}:prior;
     const prefs = settings;
     sleepAt = bed;
-    START = Math.min(wake, ...[...list, ...(comparison || [])].map((d) => d.minute));
     const allDoses = [...list, ...(comparison || [])];
     const available = ids.filter(sid => (
       allDoses.some(d=>d.supplement===sid && d.amount>0) ||
@@ -430,17 +566,20 @@ export function setupGraphs(root, getData) {
       visible=new Set(ids);
       for (const field of root.querySelectorAll('[data-series-toggle]')) field.checked=true;
     }
-    BED = Math.max(bed, START + 1, ...allDoses.map(d =>
-      d.minute + (modelIds.includes(d.supplement) && visible.has(d.supplement) ? 60 : 1)
+    // Hidden events must not shift the chart grid or add private times to the CSV.
+    const shownDoses = allDoses.filter(d => visible.has(d.supplement));
+    START = Math.min(wake, ...shownDoses.map(d => d.minute));
+    BED = Math.max(bed, START + 1, ...shownDoses.map(d =>
+      d.minute + (modelIds.includes(d.supplement) ? 60 : 1)
     ));
-    if(overnight.checked)BED=Math.max(BED,wake+1440,...allDoses.filter(d=>visible.has(d.supplement)&&reference[d.supplement]).map(d=>d.minute+Math.min(24,reference[d.supplement].points.at(-1)[0])*60));
+    if(overnight.checked)BED=Math.max(BED,wake+1440,...shownDoses.filter(d=>reference[d.supplement]).map(d=>d.minute+Math.min(24,reference[d.supplement].points.at(-1)[0])*60));
     sampleMinutes = Array.from({length:BED-START+1},(_,i)=>START+i);
-    if (followNow) cursor = now;
+    cursor = followNow ? now : requestedMinute ?? cursor;
     slider.min = START;
     slider.max = BED;
     cursor = Math.min(BED, Math.max(START, cursor));
     root.querySelector('#basis-note').textContent = {
-      forecast: '● Logged   ○ Upcoming · Missed or flagged doses excluded',
+      forecast: '●\u00a0Logged   ○\u00a0Upcoming\nMissed or flagged doses excluded',
       plan: 'Scheduled times only · Includes missed and skipped doses',
       logged: '',
     }[root.querySelector('#basis').value];
@@ -466,7 +605,7 @@ export function setupGraphs(root, getData) {
     root.querySelector('.graph-filters .legend').hidden = available.length<2 && activeIds.length===available.length;
     const modeled = modelIds.filter(sid => activeIds.includes(sid));
     const shownIds = activeIds;
-    currentData = {list, prefs, prev, other, planned, now, shownIds, available,recent};
+    currentData = {list, prefs, prev, other, planned, now, shownIds, shownDoses, available,recent};
     const width = area.clientWidth || 350;
     const meta = { width, now, doses: list };
     const polysets = (sid, kind) => [
@@ -500,7 +639,7 @@ export function setupGraphs(root, getData) {
         const events = [list, ...(other ? [other] : [])].flatMap((doses, i) =>
           doses.filter(d => d.supplement === sid).map(d => ({...d, comparison: i === 1})));
         const markers = events.map(d => `<span class="event-mark ${d.logged ? '' : 'pending-dose'} ${d.comparison ? 'compare' : ''}" style="left:${100*(d.minute-START)/(BED-START)}%"></span>`).join('');
-        const stamps = events.map(d => `<span>${d.comparison ? 'Comparison plan · ' : d.logged ? '● ' : '○ '}${time(d.minute)} · ${quantity(d.amount,sid)}</span>`).join('');
+        const stamps = events.map(d => `<span>${d.comparison ? 'Comparison plan · ' : d.logged ? '● ' : '○ '}${doseTime(d)} · ${quantity(d.amount,sid)}</span>`).join('');
         return `<div class="track-row"><span>${supplements[sid].name}</span><div aria-hidden="true" class="event-band" style="--series:${seriesColor(sid)}">${markers}</div><small>${stamps}</small></div>`;
       });
       return `<div class="track-events"><div class="track-scale"><span>${time(START)}</span><span>${time(BED)}</span></div>${lines.join('')}</div>`;
@@ -548,7 +687,7 @@ export function setupGraphs(root, getData) {
             const compareOnly=!total(list,sid)&&!carryOnly&&total(other||[],sid)>0;
             const noDose=carryOnly?'<p class="caption">Carryover only · '+prev.label+'</p>':'';
             const heading=ref ? 'Study · '+refDose[sid] : kind==='model'?'Model · mg':'Intake · '+supplements[sid].unit;
-            const stamps=list.filter(x=>x.supplement===sid).map(x=>`<button class="text" data-jump="${x.minute}" aria-label="${x.logged?'Logged':basis.value==='plan'?'Planned':'Upcoming'} ${quantity(x.amount,sid)} at ${time(x.minute)}">${x.logged?'● ':'○ '}${quantity(x.amount,sid)} at ${time(x.minute)}</button>`).join('');
+            const stamps=list.filter(x=>x.supplement===sid).map(x=>`<button class="text" data-jump="${x.minute}" aria-label="${x.logged?'Logged':basis.value==='plan'?'Planned':'Upcoming'} ${quantity(x.amount,sid)} at ${doseTime(x)}">${x.logged?'● ':'○ '}${quantity(x.amount,sid)} at ${doseTime(x)}</button>`).join('');
             const peak=kind==='model'&&lines[0].points.length?lines[0].points.reduce((a,b)=>b[1]>a[1]?b:a):null;
             const info=ref?studyTable(sid,list,other):kind==='model'?`<div class="dose-split" data-split="${sid}"></div>`:'';
             const solo=shownIds.length===1?'Show all':'Isolate';
@@ -562,7 +701,6 @@ export function setupGraphs(root, getData) {
           })
           .join('') || '<p class="caption">Choose a supplement to display a graph.</p>';
     }
-    if(focusedSeries)area.querySelector('[data-profile="'+focusedSeries+'"] svg.chart')?.focus({preventScroll:true});
     for (const sid of trails) {
       const trail=area.querySelector('[data-profile="'+sid+'"] [data-log-trail]');
       if(trail)trail.open=true;
@@ -596,7 +734,28 @@ export function setupGraphs(root, getData) {
       `Bedtime caffeine · ~${number(bedtime(all,prefs.half))} mg${prev.list.length?' · '+number(bedtime(prev.list,prefs.half))+' mg prior + '+number(bedtime(list,prefs.half))+' mg today':''}${overnight.checked?' · next wake '+time(wake+1440)+' ≈ '+number(exposure(all,'caffeine',wake+1440,prefs.half))+' mg':''}${prefs.sensitivity ? ` · ${number(bedtime(all, 2))}–${number(bedtime(all, 9))} mg across 2–9 h` : ''}${other ? ` · comparison ${bedtime([...prev.list, ...other], prefs.half).toFixed(1)} mg` : ''}.`;
     if(!total(all,'caffeine')&&other&&total(other,'caffeine'))root.querySelector('#bed-summary').textContent =
       'Comparison plan only · bedtime ≈ '+number(bedtime(other,prefs.half))+' mg'+(overnight.checked?' · next wake '+time(wake+1440)+' ≈ '+number(exposure(other,'caffeine',wake+1440,prefs.half))+' mg':'');
-    updateCursor();
+    updateCursor(false);
+    if (profile && document.activeElement === document.body) {
+      const current = area.querySelector('[data-profile="' + profile.dataset.profile + '"]');
+      if (current) {
+        const target = summaryIndex >= 0 ? current.querySelectorAll('summary')[summaryIndex]
+          : focused.matches('svg.chart') ? current.querySelector('svg.chart')
+          : focused.matches('a') ? Array.from(current.querySelectorAll('a')).find(el => el.href === focused.href)
+          : Array.from(current.querySelectorAll('button')).find(el =>
+              el.dataset.jump === focused.dataset.jump && el.dataset.solo === focused.dataset.solo);
+        target?.focus({preventScroll:true});
+      }
+    }
+    if (hold) {
+      const delta = filters.getBoundingClientRect().top - top;
+      if (Math.abs(delta) > .5) scroller.scrollTop += delta;
+    } else if (scroll && scroller.scrollTop !== scroll) scroller.scrollTop = scroll;
+  }
+  // Discrete series changes get a brief emphasis. Leave direct manipulation
+  // (cursor, scrubbing, half-life slider), resizes and clock refreshes immediate.
+  function changeSelection(origin) {
+    render(origin && filters.contains(origin));
+    refreshPlot(area);
   }
   root.addEventListener('click', (event) => {
     const target=event.target.closest('button');
@@ -606,12 +765,12 @@ export function setupGraphs(root, getData) {
     }
     if(target?.dataset.solo){
       const sid=target.dataset.solo;
+      const anchor=target.getBoundingClientRect().top;
       visible=new Set(currentData.shownIds.length===1?ids:[sid]);
       for(const el of root.querySelectorAll('[data-series-toggle]'))el.checked=visible.has(el.dataset.seriesToggle);
       render();
-      const focused=area.querySelector('[data-profile="'+sid+'"]');
-      focused?.querySelector('[data-solo]')?.focus({preventScroll:true});
-      focused?.scrollIntoView({block:'start',behavior:matchMedia('(prefers-reduced-motion:reduce)').matches?'instant':'smooth'});
+      focusInView(area.querySelector('[data-profile="'+sid+'"] [data-solo]'),anchor);
+      refreshPlot(area);
       return;
     }
     if (event.target.closest('#follow-now')) {
@@ -619,30 +778,32 @@ export function setupGraphs(root, getData) {
       render();
       return;
     }
-    if (event.target.closest('[data-view-plan]')) {
-      root.querySelector('#basis').value = 'plan';
-      render();
-      return;
-    }
-    const button = event.target.closest('#show-all,[data-restore-series]');
+    const button = event.target.closest('#show-all,[data-restore-series],[data-view-plan]');
     if (!button) return;
-    {
+    const keyboard = button.matches(':focus-visible');
+    if (button.hasAttribute('data-view-plan')) basis.value = 'plan';
+    else {
       visible = new Set(ids);
       for (const checkbox of root.querySelectorAll('[data-series-toggle]')) checkbox.checked = true;
     }
-    render();
+    changeSelection(button);
+    if (keyboard) {
+      const destination = button.id === 'show-all' ? filters.querySelector('summary')
+        : slider.closest('[hidden]') ? basis : slider;
+      focusInView(destination);
+    }
   });
   root.addEventListener('change', (event) => {
-    if (event.target.id === 'basis'||event.target===overnight) render();
+    if (event.target.id === 'basis'||event.target===overnight) changeSelection(event.target);
     const id = event.target.dataset.seriesToggle;
     if (id) {
       if (event.target.checked) visible.add(id);
       else visible.delete(id);
-      render();
+      changeSelection(event.target);
     }
     if (event.target.id === 'comparison') {
       seriesComparison = event.target.value;
-      render();
+      changeSelection(event.target);
     }
   });
   slider.addEventListener('input', () => {
@@ -650,12 +811,8 @@ export function setupGraphs(root, getData) {
     cursor = +slider.value;
     updateCursor();
   });
-  function moveCursor(event) {
-    const svg = event.target.closest('.chart');
-    if (!svg) return;
-    const rect = svg.getBoundingClientRect();
-    if (!rect.width || !svg.isConnected) return;
-    const local = ((event.clientX - rect.left) * svg.dataset.viewwidth) / rect.width;
+  function moveCursor(svg, clientX, rect) {
+    const local = ((clientX - rect.left) * svg.dataset.viewwidth) / rect.width;
     const ratio = Math.min(1, Math.max(0, (local - svg.dataset.left) / svg.dataset.width));
     followNow = false;
     cursor = Math.round(START + ratio * (BED - START));
@@ -695,37 +852,11 @@ export function setupGraphs(root, getData) {
     const markers = list.filter((item) => item.minute === cursor && trackIds.includes(item.supplement));
     for (const item of markers)
       lines.push(
-        supplements[item.supplement].name + ' dose · ' + quantity(item.amount, item.supplement),
+        supplements[item.supplement].name + ' dose · ' + quantity(item.amount, item.supplement) +
+          (item.assumed === true ? ' (time assumed)' : ''),
       );
-    tooltip.textContent = lines.join('\n');
-    tooltip.hidden = false;
-    tooltip.style.top =
-      Math.max(
-        12,
-        Math.min(innerHeight - tooltip.offsetHeight - 14, rect.top - tooltip.offsetHeight + 20),
-      ) + 'px';
-    tooltip.style.left =
-      Math.max(
-        10,
-        Math.min(innerWidth - tooltip.offsetWidth - 10, event.clientX - tooltip.offsetWidth / 2),
-      ) + 'px';
-    clearTimeout(tooltipTimer);
-    tooltipTimer = setTimeout(() => (tooltip.hidden = true), 2200);
+    return lines.join('\n');
   }
-  area.addEventListener('pointerdown', (event) => {
-    event.target.closest('.chart')?.setPointerCapture(event.pointerId);
-    moveCursor(event);
-  });
-  let queued;
-  area.addEventListener('pointermove', (event) => {
-    if(event.buttons!==1)return;
-    if (!queued)
-      requestAnimationFrame(() => {
-        moveCursor(queued);
-        queued = null;
-      });
-    queued = event;
-  });
   area.addEventListener('keydown',event=>{
     if(!event.target.matches('.chart'))return;
     const step=event.shiftKey?30:5;

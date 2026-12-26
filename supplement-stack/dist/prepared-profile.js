@@ -1,8 +1,8 @@
 // Last resort for a named, cooked dish on an existing per-100 g AI estimate.
 // National composites describe similar meals, never a particular kitchen.
 // Codes identify the *whole* recipe, not the pasta, tortilla or filling alone.
-import {exactFood,fill} from './composition.js?v=18';
-import {badPanel} from './label.js?v=18';
+import {exactFood,fill} from './composition.js?v=21u';
+import {badPanel} from './label.js?v=21u';
 
 const rows=[
  ['ch1664','lasagna alla bolognese|lasagne alla bolognese|lasagna bolognese|lasagne bolognese|bolognese lasagna|bolognese lasagne|lasagna al ragù|lasagne al ragù|lasagne al ragù bolognese|lasagna al ragù bolognese|lasagna with meat sauce|lasagne with meat sauce|lasagnes à la bolognaise|lasaña a la boloñesa|lasagne mit hackfleisch|ラザニア ボロネーゼ|ボロネーゼラザニア|ミートソースのラザニア|ミートソースラザニア'],
@@ -102,7 +102,7 @@ function consistent(item,caption,assumption,id){
 
 async function record(id){
  if(id.startsWith('no'))return (await import('./norway.js?v=18')).norwayFood(id);
- if(/^(?:uk|ch)/.test(id))return (await import('./world.js?v=18')).worldFood(id);
+ if(/^(?:uk|ch)/.test(id))return (await import('./world.js?v=21n')).worldFood(id);
  return exactFood(id,true);
 }
 export async function enrichPrepared(item,caption='',assumption=''){
